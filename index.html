@@ -317,37 +317,34 @@ function render(){
  markOn();
 }
 
-/* ---------- 認証（トークン永続化・サイレント再認証） ---------- */
-const TK='mv_tok',WAS='mv_was',MARGIN=120000;
-let token=null,exp=0,tmr=null,stm=null,silent=false;
-const hasValid=()=>!!token&&exp-Date.now()>MARGIN;
-const gsiP=new Promise(res=>{const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;g.onload=g.onerror=()=>res();document.head.append(g)});
+/* ---------- 認証（トークンはlocalStorageに永続化。自動ポップアップはしない） ---------- */
+const K_TOK='access_token',K_EXP='token_expiry',WAS='mv_was',SKEW=60000;
+let token=null,exp=0,tmr=null;
+const hasValid=()=>!!token&&Date.now()<exp-SKEW;
+const hasList=()=>items.live.length+items.new.length>0;
+{const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;document.head.append(g)}
 
+/* localStorageだけを見て判定（Google側スクリプトの読み込みは待たない） */
+function readTok(){
+ const t=localStorage.getItem(K_TOK),e=Number(localStorage.getItem(K_EXP));
+ if(t&&e&&Date.now()<e-SKEW){token=t;exp=e;return true}
+ return false;
+}
+function saveTok(t,sec){
+ token=t;exp=Date.now()+Number(sec)*1000;
+ localStorage.setItem(K_TOK,t);
+ localStorage.setItem(K_EXP,String(exp));
+ localStorage.setItem(WAS,'1');
+ watch();
+}
+function dropTok(){token=null;exp=0;localStorage.removeItem(K_TOK);localStorage.removeItem(K_EXP);clearTimeout(tmr)}
+function watch(){clearTimeout(tmr);tmr=setTimeout(expired,Math.max(1000,exp-SKEW-Date.now()))}
+function expired(){dropTok();setAuth(hasList()?2:0)}
 function setAuth(n){
  document.body.dataset.auth=String(n);
  const was=!!localStorage.getItem(WAS);
  $('#gp').innerHTML=was?'ログインの有効期限が切れました。<br>再ログインしてください。':'登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。';
  $('#lg').textContent=was?'Googleで再ログイン':'Googleアカウントでログイン';
-}
-const hasList=()=>items.live.length+items.new.length>0;
-function schedule(){clearTimeout(tmr);tmr=setTimeout(silentLogin,Math.max(1000,exp-Date.now()-MARGIN))}
-function saveTok(t,sec){
- token=t;exp=Date.now()+sec*1000;
- localStorage.setItem(TK,JSON.stringify({t,exp}));
- localStorage.setItem(WAS,'1');
- schedule();
-}
-function loadTok(){
- try{
-  const o=JSON.parse(localStorage.getItem(TK)||'null');
-  if(o&&o.t&&o.exp-Date.now()>MARGIN){token=o.t;exp=o.exp;schedule();return true}
- }catch{}
- return false;
-}
-function dropTok(){token=null;exp=0;localStorage.removeItem(TK);clearTimeout(tmr)}
-function failSilent(){
- clearTimeout(stm);silent=false;dropTok();
- setAuth(hasList()?2:0);
 }
 function initTc(){
  if(tc)return true;
@@ -356,39 +353,25 @@ function initTc(){
   client_id:cfg.cid,
   scope:'https://www.googleapis.com/auth/youtube.readonly',
   callback:r=>{
-   clearTimeout(stm);
-   if(r.error||!r.access_token){
-    if(silent)failSilent();else toast('ログインに失敗しました: '+(r.error||''));
-    silent=false;return;
-   }
-   silent=false;
-   saveTok(r.access_token,+r.expires_in||3600);
+   if(r.error||!r.access_token){toast('ログインに失敗しました: '+(r.error||''));return}
+   saveTok(r.access_token,r.expires_in);
    setAuth(1);refresh();
   },
-  error_callback:e=>{if(silent)failSilent();else toast('ログインを中断しました: '+(e.type||''))}
+  error_callback:e=>toast('ログインを中断しました: '+(e.type||''))
  });
  return true;
 }
-/* ユーザー操作なしの再認証。ポップアップが必要で失敗したら再ログインボタンを出す */
-async function silentLogin(){
- if(silent||!cfg.cid||!localStorage.getItem(WAS))return;
- await gsiP;
- if(!initTc()){failSilent();return}
- silent=true;toast('ログインを更新中…');
- clearTimeout(stm);stm=setTimeout(failSilent,15000);
- tc.requestAccessToken({prompt:''});
-}
+/* ログイン画面を開くのは、ユーザーがボタンを押したときだけ */
 function login(){
  if(!cfg.cid){toast('先にClient IDを設定してください');openSettings();return}
  if(!initTc()){toast('Google認証を読み込み中です。もう一度タップしてください');return}
- clearTimeout(stm);silent=false;
  tc.requestAccessToken({prompt:''});
 }
 $('#lg').onclick=login;
 $('#rlb').onclick=login;
 $('#gs').onclick=openSettings;
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())silentLogin();
+ if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();
 });
 
 async function api(path,q){
@@ -437,13 +420,25 @@ async function refresh(){
   items.new=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1).slice(0,60);
   tab=items.live.length?'live':'new';
   render();
+  try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
   toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
  }catch(e){
-  if(e.status===401){dropTok();setAuth(hasList()?2:0);silentLogin()}else toast('取得に失敗: '+e.message);
+  if(e.status===401)expired();else toast('取得に失敗: '+e.message);
  }finally{busy=false}
 }
 $('#rf').onclick=refresh;
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.k
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#org').textContent=location.origin;
+ $('#st').showModal();
+}
+$('#sb').onclick=openSettings;
+$('#cx').onclick=()=>$('#st').close();
+$('#sv').onclick=()=>{
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim()};
+ localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
+ $('#st').close();toast('設定を保存しました');
+};
+$('#lo').onclick=()=>{
+ if(token&&window.google?.accounts)google.accounts.oauth
