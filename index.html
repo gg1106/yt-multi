@@ -4,11 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="マルチビュー">
+<meta name="application-name" content="マルチビュー">
+<meta name="format-detection" content="telephone=no">
 <title>マルチビュー</title>
+<script>
+/* PWA: アイコンとマニフェストを実行時に生成（単一ファイルで完結） */
+(function(){
+ const cv=document.createElement('canvas');
+ function icon(s){
+  cv.width=cv.height=s;const x=cv.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,s,s);
+  const m=s*.24,g=s*.05,w=(s-2*m-g)/2;
+  [[0,0],[1,0],[0,1],[1,1]].forEach(([a,b],i)=>{
+   const px=m+a*(w+g),py=m+b*(w+g);
+   x.beginPath();x.roundRect(px,py,w,w,s*.03);
+   if(i===0){x.fillStyle='#6cc3ff';x.fill()}
+   else{x.strokeStyle='#6cc3ff';x.lineWidth=s*.025;x.stroke()}
+  });
+  return cv.toDataURL('image/png');
+ }
+ const i180=icon(180),i192=icon(192),i512=icon(512);
+ const at=document.createElement('link');at.rel='apple-touch-icon';at.href=i180;document.head.append(at);
+ const fi=document.createElement('link');fi.rel='icon';fi.type='image/png';fi.href=i192;document.head.append(fi);
+ const mf={
+  name:'マルチビュー',short_name:'マルチビュー',
+  start_url:location.href.split('#')[0],
+  display:'standalone',display_override:['standalone'],
+  orientation:'any',background_color:'#000000',theme_color:'#000000',
+  icons:[
+   {src:i192,sizes:'192x192',type:'image/png',purpose:'any maskable'},
+   {src:i512,sizes:'512x512',type:'image/png',purpose:'any maskable'}
+  ]
+ };
+ const ml=document.createElement('link');ml.rel='manifest';
+ ml.href=URL.createObjectURL(new Blob([JSON.stringify(mf)],{type:'application/manifest+json'}));
+ document.head.append(ml);
+})();
+</script>
 <style>
 :root{--bg:#000;--sf:#111214;--ln:#26282c;--tx:#eceef1;--mu:#8b9099;--ac:#6cc3ff;--lv:#ff4b4b;--bar:calc(56px + env(safe-area-inset-bottom,0px))}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;background:var(--bg);color:var(--tx);font:14px/1.4 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
+html,body{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--bg);color:var(--tx);font:14px/1.4 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
