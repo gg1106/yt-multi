@@ -109,8 +109,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 .ch{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mt{grid-column:1/-1;color:var(--mu);text-align:center;padding:28px 0}
 #gate{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;color:var(--mu)}
-body[data-auth="1"] #gate{display:none}
-body:not([data-auth="1"]) #gr,body:not([data-auth="1"]) .tabs,body:not([data-auth="1"]) #rf{display:none}
+body[data-auth="1"] #gate,body[data-auth="2"] #gate{display:none}
+body[data-auth="0"] #gr,body[data-auth="0"] .tabs,body[data-auth="0"] #rf{display:none}
+#rl{display:none;align-items:center;gap:10px;margin:2px 12px 0;padding:8px 10px 8px 14px;border-radius:12px;background:#2a1d10;color:#f2c48a;font-size:13px}
+#rl span{flex:1}
+#rl button{padding:8px 14px;border-radius:18px;background:var(--tx);color:#000;font-weight:700;white-space:nowrap}
+body[data-auth="2"] #rl{display:flex}
 .pri{background:var(--tx);color:#000;font-weight:700;padding:13px 22px;border-radius:26px}
 .sec{color:var(--ac);padding:8px}
 
@@ -141,8 +145,9 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
   <button id="rf" title="更新">↻</button>
   <button id="cl" title="閉じる">▾</button>
  </div>
+ <div id="rl"><span>ログインの有効期限が切れました</span><button id="rlb">Googleで再ログイン</button></div>
  <div id="gate">
-  <p>登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。</p>
+  <p id="gp">登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。</p>
   <button id="lg" class="pri">Googleアカウントでログイン</button>
   <button id="gs" class="sec">Client ID / API Key を設定</button>
  </div>
@@ -162,6 +167,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <label for="key">API Key（YouTube Data API v3）</label>
  <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
  <p>承認済みJavaScript生成元に登録するURL：<br><b id="org"></b></p>
+ <p>ログアウトすると、この端末に保存されたログイン情報（トークン）を消去します。</p>
  <div class="row">
   <button id="lo">ログアウト</button>
   <button id="cx">閉じる</button>
@@ -184,7 +190,7 @@ const LAY={
 const MAXCH=200;
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
-let token=null,tc=null,tab='live',items={live:[],new:[]};
+let tc=null,tab='live',items={live:[],new:[]};
 let sel=null,focus=null,zoom=null,rr=0;
 const slots=[];
 
@@ -311,41 +317,93 @@ function render(){
  markOn();
 }
 
-/* ---------- 認証 ---------- */
-(function(){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.append(s)})();
-function login(){
- if(!cfg.cid){toast('先にClient IDを設定してください');openSettings();return}
- if(!window.google?.accounts){toast('Google認証を読み込み中です。もう一度タップしてください');return}
+/* ---------- 認証（トークン永続化・サイレント再認証） ---------- */
+const TK='mv_tok',WAS='mv_was',MARGIN=120000;
+let token=null,exp=0,tmr=null,stm=null,silent=false;
+const hasValid=()=>!!token&&exp-Date.now()>MARGIN;
+const gsiP=new Promise(res=>{const g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';g.async=true;g.onload=g.onerror=()=>res();document.head.append(g)});
+
+function setAuth(n){
+ document.body.dataset.auth=String(n);
+ const was=!!localStorage.getItem(WAS);
+ $('#gp').innerHTML=was?'ログインの有効期限が切れました。<br>再ログインしてください。':'登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。';
+ $('#lg').textContent=was?'Googleで再ログイン':'Googleアカウントでログイン';
+}
+const hasList=()=>items.live.length+items.new.length>0;
+function schedule(){clearTimeout(tmr);tmr=setTimeout(silentLogin,Math.max(1000,exp-Date.now()-MARGIN))}
+function saveTok(t,sec){
+ token=t;exp=Date.now()+sec*1000;
+ localStorage.setItem(TK,JSON.stringify({t,exp}));
+ localStorage.setItem(WAS,'1');
+ schedule();
+}
+function loadTok(){
+ try{
+  const o=JSON.parse(localStorage.getItem(TK)||'null');
+  if(o&&o.t&&o.exp-Date.now()>MARGIN){token=o.t;exp=o.exp;schedule();return true}
+ }catch{}
+ return false;
+}
+function dropTok(){token=null;exp=0;localStorage.removeItem(TK);clearTimeout(tmr)}
+function failSilent(){
+ clearTimeout(stm);silent=false;dropTok();
+ setAuth(hasList()?2:0);
+}
+function initTc(){
+ if(tc)return true;
+ if(!window.google?.accounts||!cfg.cid)return false;
  tc=google.accounts.oauth2.initTokenClient({
   client_id:cfg.cid,
   scope:'https://www.googleapis.com/auth/youtube.readonly',
   callback:r=>{
-   if(r.error){toast('ログインに失敗しました: '+r.error);return}
-   token=r.access_token;
-   setTimeout(()=>{token=null},Math.max(60,(r.expires_in||3600)-60)*1000);
-   document.body.dataset.auth='1';
-   refresh();
+   clearTimeout(stm);
+   if(r.error||!r.access_token){
+    if(silent)failSilent();else toast('ログインに失敗しました: '+(r.error||''));
+    silent=false;return;
+   }
+   silent=false;
+   saveTok(r.access_token,+r.expires_in||3600);
+   setAuth(1);refresh();
   },
-  error_callback:e=>toast('ログインを中断しました: '+(e.type||''))
+  error_callback:e=>{if(silent)failSilent();else toast('ログインを中断しました: '+(e.type||''))}
  });
- tc.requestAccessToken();
+ return true;
+}
+/* ユーザー操作なしの再認証。ポップアップが必要で失敗したら再ログインボタンを出す */
+async function silentLogin(){
+ if(silent||!cfg.cid||!localStorage.getItem(WAS))return;
+ await gsiP;
+ if(!initTc()){failSilent();return}
+ silent=true;toast('ログインを更新中…');
+ clearTimeout(stm);stm=setTimeout(failSilent,15000);
+ tc.requestAccessToken({prompt:''});
+}
+function login(){
+ if(!cfg.cid){toast('先にClient IDを設定してください');openSettings();return}
+ if(!initTc()){toast('Google認証を読み込み中です。もう一度タップしてください');return}
+ clearTimeout(stm);silent=false;
+ tc.requestAccessToken({prompt:''});
 }
 $('#lg').onclick=login;
+$('#rlb').onclick=login;
 $('#gs').onclick=openSettings;
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())silentLogin();
+});
 
 async function api(path,q){
  const u=new URL('https://www.googleapis.com/youtube/v3/'+path);
  for(const k in q)u.searchParams.set(k,q[k]);
  if(cfg.key)u.searchParams.set('key',cfg.key);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+token}});
- if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.message||('HTTP '+r.status))}
+ if(!r.ok){const e=await r.json().catch(()=>({}));const er=new Error(e.error?.message||('HTTP '+r.status));er.status=r.status;throw er}
  return r.json();
 }
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
 let busy=false;
 async function refresh(){
- if(!token)return login();
+ if(!hasValid())return login();
  if(busy)return;busy=true;toast('取得中…');
  try{
   const subs=[];let pt='';
@@ -381,31 +439,11 @@ async function refresh(){
   render();
   toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
  }catch(e){
-  toast('取得に失敗: '+e.message);
+  if(e.status===401){dropTok();setAuth(hasList()?2:0);silentLogin()}else toast('取得に失敗: '+e.message);
  }finally{busy=false}
 }
 $('#rf').onclick=refresh;
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#org').textContent=location.origin;
- $('#st').showModal();
-}
-$('#sb').onclick=openSettings;
-$('#cx').onclick=()=>$('#st').close();
-$('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim()};
- localStorage.setItem('mv_cfg',JSON.stringify(cfg));
- $('#st').close();toast('設定を保存しました');
-};
-$('#lo').onclick=()=>{
- if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
- token=null;items={live:[],new:[]};document.body.dataset.auth='0';render();
- $('#st').close();toast('ログアウトしました');
-};
-
-/* ---------- 初期化 ---------- */
-paint();render();openDr(true);
-</script>
-</body>
-</html>
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.k
