@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>マルチビュー</title>
+<style>
+:root{--bg:#000;--sf:#111214;--ln:#26282c;--tx:#eceef1;--mu:#8b9099;--ac:#6cc3ff;--lv:#ff4b4b;--bar:calc(56px + env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--tx);font:14px/1.4 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* ステージ */
+#stage{position:fixed;inset:env(safe-area-inset-top,0) 0 var(--bar) 0;display:grid;gap:2px;background:#000}
+#stage.l1{grid-template:1fr/1fr}
+#stage.l2{grid-template:1fr 1fr/1fr}
+#stage.l3{grid-template:1fr 1fr 1fr/1fr}
+#stage.l4{grid-template:1fr 1fr/1fr 1fr}
+#stage.lm{grid-template:2fr 1fr/1fr 1fr 1fr}
+#stage.lm .slot:first-child{grid-column:1/-1}
+@media (orientation:landscape){
+ #stage.l2{grid-template:1fr/1fr 1fr}
+ #stage.l3{grid-template:1fr/1fr 1fr 1fr}
+ #stage.lm{grid-template:1fr 1fr 1fr/3fr 1fr}
+ #stage.lm .slot:first-child{grid-column:1;grid-row:1/-1}
+}
+.slot{position:relative;min-width:0;min-height:0;background:#0b0b0c;overflow:hidden}
+.slot.off{display:none}
+.slot.sel{outline:2px solid var(--ac);outline-offset:-2px}
+.slot.zoom{position:fixed;inset:env(safe-area-inset-top,0) 0 var(--bar) 0;z-index:10}
+.pl{position:absolute;inset:0}
+.pl iframe{width:100%;height:100%;border:0;display:block}
+.em{position:absolute;inset:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-size:15px}
+.em small{font-size:12px;color:#5d626b}
+.has .em{display:none}
+.ov{display:none;position:absolute;top:6px;right:6px;gap:6px;z-index:2}
+.has .ov{display:flex}
+.ov button{width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.18);font-size:16px;line-height:1}
+.ov button.on{background:var(--ac);border-color:var(--ac);color:#000}
+
+/* 下部バー */
+#bar{position:fixed;left:0;right:0;bottom:0;height:var(--bar);padding:0 6px env(safe-area-inset-bottom,0);display:flex;align-items:center;justify-content:space-between;background:#0a0a0b;border-top:1px solid var(--ln);z-index:30}
+#lays{display:flex;gap:2px}
+#bar button{height:44px;min-width:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--mu)}
+#bar button.on{color:var(--ac);background:#15222d}
+#bar svg{width:26px;height:19px;fill:none;stroke:currentColor;stroke-width:1.3}
+#lb{padding:0 12px;font-weight:600;color:var(--tx)!important;background:#1c1e22}
+
+/* ドロワー */
+#dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
+#dr.open{transform:none;pointer-events:auto}
+@media (orientation:landscape){#dr{height:72%}}
+.hd{display:flex;align-items:center;gap:4px;padding:8px 8px 4px 12px}
+.tabs{display:flex;gap:6px;flex:1}
+.tabs button{padding:8px 14px;border-radius:20px;color:var(--mu);background:#1a1c20}
+.tabs button.on{background:var(--tx);color:#000;font-weight:600}
+.tabs b{font-weight:600;margin-left:2px}
+.hd>button{width:40px;height:40px;border-radius:50%;font-size:18px;color:var(--mu)}
+#gr{flex:1;overflow:auto;padding:8px 12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px 10px;align-content:start;-webkit-overflow-scrolling:touch}
+.cd{text-align:left;display:block;width:100%;min-width:0}
+.th{position:relative;aspect-ratio:16/9;background:#1a1b1e;border-radius:8px;overflow:hidden}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.cd.on .th{outline:2px solid var(--ac)}
+.bd{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--lv);color:#fff}
+.bd.t{background:rgba(0,0,0,.75);font-weight:500}
+.tt{margin-top:6px;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ch{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt{grid-column:1/-1;color:var(--mu);text-align:center;padding:28px 0}
+#gate{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;color:var(--mu)}
+body[data-auth="1"] #gate{display:none}
+body:not([data-auth="1"]) #gr,body:not([data-auth="1"]) .tabs,body:not([data-auth="1"]) #rf{display:none}
+.pri{background:var(--tx);color:#000;font-weight:700;padding:13px 22px;border-radius:26px}
+.sec{color:var(--ac);padding:8px}
+
+/* 設定・トースト */
+dialog{margin:auto;width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-radius:14px;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog label{display:block;margin:12px 0 4px;color:var(--mu);font-size:12px}
+dialog input{width:100%;padding:11px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit}
+dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.row button{padding:10px 16px;border-radius:20px;background:#1c1e22}
+.row .pri{background:var(--tx)}
+#ts{position:fixed;left:50%;bottom:calc(var(--bar) + 12px);transform:translateX(-50%);background:#26282c;padding:9px 16px;border-radius:20px;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#ts.show{opacity:1}
+@media (prefers-reduced-motion:reduce){#dr,#ts{transition:none}}
+</style>
+</head>
+<body data-auth="0">
+
+<main id="stage" class="l2"></main>
+
+<section id="dr" aria-label="動画一覧">
+ <div class="hd">
+  <div class="tabs">
+   <button data-t="live" class="on">ライブ中 <b id="nl">0</b></button>
+   <button data-t="new">新着 <b id="nn">0</b></button>
+  </div>
+  <button id="rf" title="更新">↻</button>
+  <button id="cl" title="閉じる">▾</button>
+ </div>
+ <div id="gate">
+  <p>登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。</p>
+  <button id="lg" class="pri">Googleアカウントでログイン</button>
+  <button id="gs" class="sec">Client ID / API Key を設定</button>
+ </div>
+ <div id="gr"></div>
+</section>
+
+<nav id="bar">
+ <div id="lays"></div>
+ <button id="lb">▤ 一覧</button>
+ <button id="sb" title="設定">⚙</button>
+</nav>
+
+<dialog id="st">
+ <h2 style="font-size:16px">設定</h2>
+ <label for="cid">OAuth Client ID（ウェブアプリケーション）</label>
+ <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
+ <label for="key">API Key（YouTube Data API v3）</label>
+ <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+ <p>承認済みJavaScript生成元に登録するURL：<br><b id="org"></b></p>
+ <div class="row">
+  <button id="lo">ログアウト</button>
+  <button id="cx">閉じる</button>
+  <button id="sv" class="pri">保存</button>
+ </div>
+</dialog>
+
+<div id="ts" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LAY={
+ l1:{n:1,r:[[1,1,18,12]]},
+ l2:{n:2,r:[[1,1,18,5.2],[1,7.8,18,5.2]]},
+ l3:{n:3,r:[[1,1,18,3.4],[1,5.3,18,3.4],[1,9.6,18,3.4]]},
+ l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
+ lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
+};
+const MAXCH=200;
+let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
+let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
+let token=null,tc=null,tab='live',items={live:[],new:[]};
+let sel=null,focus=null,zoom=null,rr=0;
+const slots=[];
+
+/* ---------- トースト ---------- */
+let tt;function toast(m){const e=$('#ts');e.textContent=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),2200)}
+
+/* ---------- 枠 ---------- */
+for(let i=0;i<4;i++){
+ const el=document.createElement('div');el.className='slot';
+ el.innerHTML=`<div class="pl"></div>
+ <button class="em">＋ 動画を選ぶ<small>枠${i+1}</small></button>
+ <div class="ov">
+  <button data-a="f" title="この枠だけ音を出す">🔇</button>
+  <button data-a="s" title="この枠の動画を入れ替え">⇄</button>
+  <button data-a="z" title="拡大">⤢</button>
+  <button data-a="x" title="閉じる">✕</button>
+ </div>`;
+ el.querySelector('.em').onclick=()=>{sel=i;paint();openDr(true)};
+ el.querySelector('.ov').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)act(i,a)};
+ $('#stage').append(el);
+ slots.push({el,p:null,vid:null});
+}
+
+/* ---------- YouTube IFrame API ---------- */
+const ytP=new Promise(r=>{window.onYouTubeIframeAPIReady=r});
+{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}
+
+function applyAudio(){
+ slots.forEach((s,i)=>{const p=s.p;if(!p||!p.mute)return;
+  if(i===focus){p.unMute();p.setVolume(100)}else p.mute()});
+}
+async function setVideo(i,id){
+ await ytP;
+ const s=slots[i];
+ try{s.p?.destroy()}catch{}
+ s.p=null;
+ const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
+ s.vid=id;s.el.classList.add('has');
+ if(focus===null||!slots[focus].vid)focus=i;
+ s.p=new YT.Player(pl.firstChild,{
+  videoId:id,
+  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,mute:focus===i?0:1},
+  events:{
+   onReady:e=>{applyAudio();e.target.playVideo()},
+   onError:()=>{toast('この動画は埋め込み再生できません');closeSlot(i);paint()}
+  }
+ });
+ paint();
+}
+function closeSlot(i){
+ const s=slots[i];
+ try{s.p?.destroy()}catch{}
+ s.p=null;s.vid=null;s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
+ if(zoom===i)zoom=null;
+ if(focus===i){const n=LAY[layout].n;focus=slots.findIndex((x,j)=>j!==i&&j<n&&x.vid);if(focus<0)focus=null;applyAudio()}
+}
+function act(i,a){
+ if(a==='f'){focus=i;applyAudio()}
+ else if(a==='z')zoom=zoom===i?null:i;
+ else if(a==='x')closeSlot(i);
+ else if(a==='s'){sel=i;openDr(true)}
+ paint();
+}
+function pick(id){
+ const n=LAY[layout].n;let t=sel;
+ if(t===null||t>=n){t=slots.slice(0,n).findIndex(s=>!s.vid);if(t<0){t=rr%n;rr++}}
+ sel=null;
+ setVideo(t,id);
+ toast(`枠${t+1}にセットしました`);
+}
+
+/* ---------- レイアウト ---------- */
+function setLayout(l){
+ layout=l;const n=LAY[l].n;
+ slots.forEach((s,i)=>{if(i>=n&&s.vid)closeSlot(i)});
+ if(sel!==null&&sel>=n)sel=null;
+ if(zoom!==null&&zoom>=n)zoom=null;
+ localStorage.setItem('mv_lay',l);
+ paint();
+}
+for(const k in LAY){
+ const b=document.createElement('button');b.dataset.l=k;b.title=k;
+ b.innerHTML=`<svg viewBox="0 0 20 14">${LAY[k].r.map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="1"/>`).join('')}</svg>`;
+ b.onclick=()=>setLayout(k);
+ $('#lays').append(b);
+}
+const NAMES={l1:'1画面',l2:'縦2分割',l3:'縦3分割',l4:'2×2',lm:'メイン大＋サブ小'};
+document.querySelectorAll('#lays button').forEach(b=>b.title=NAMES[b.dataset.l]);
+
+function paint(){
+ $('#stage').className=layout;
+ const n=LAY[layout].n;
+ slots.forEach((s,i)=>{
+  const e=s.el;
+  e.classList.toggle('off',i>=n);
+  e.classList.toggle('sel',sel===i);
+  e.classList.toggle('zoom',zoom===i);
+  const f=e.querySelector('[data-a=f]');f.textContent=focus===i?'🔊':'🔇';f.classList.toggle('on',focus===i);
+  e.querySelector('[data-a=z]').textContent=zoom===i?'⤡':'⤢';
+ });
+ document.querySelectorAll('#lays button').forEach(b=>b.classList.toggle('on',b.dataset.l===layout));
+ markOn();
+}
+function markOn(){
+ document.querySelectorAll('.cd').forEach(c=>c.classList.toggle('on',slots.some(s=>s.vid===c.dataset.id)));
+}
+
+/* ---------- ドロワー ---------- */
+function openDr(b){
+ const d=$('#dr');d.classList.toggle('open',b===undefined?!d.classList.contains('open'):b);
+}
+$('#lb').onclick=()=>openDr();
+$('#cl').onclick=()=>openDr(false);
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+$('#gr').onclick=e=>{const c=e.target.closest('.cd');if(c)pick(c.dataset.id)};
+
+function ago(s){const m=(Date.now()-new Date(s))/6e4;if(m<60)return Math.max(1,m|0)+'分前';if(m<1440)return(m/60|0)+'時間前';return(m/1440|0)+'日前'}
+function render(){
+ document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+ $('#nl').textContent=items.live.length;$('#nn').textContent=items.new.length;
+ const L=items[tab];
+ $('#gr').innerHTML=L.length?L.map(v=>`<button class="cd" data-id="${v.id}"><div class="th"><img loading="lazy" src="${esc(v.img)}" alt="">${v.live==='live'?'<i class="bd">LIVE</i>':`<i class="bd t">${ago(v.at)}</i>`}</div><div class="tt">${esc(v.t)}</div><div class="ch">${esc(v.c)}</div></button>`).join('')
+  :`<p class="mt">${tab==='live'?'現在ライブ配信中のチャンネルはありません':'動画が見つかりません'}</p>`;
+ markOn();
+}
+
+/* ---------- 認証 ---------- */
+(function(){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.append(s)})();
+function login(){
+ if(!cfg.cid){toast('先にClient IDを設定してください');openSettings();return}
+ if(!window.google?.accounts){toast('Google認証を読み込み中です。もう一度タップしてください');return}
+ tc=google.accounts.oauth2.initTokenClient({
+  client_id:cfg.cid,
+  scope:'https://www.googleapis.com/auth/youtube.readonly',
+  callback:r=>{
+   if(r.error){toast('ログインに失敗しました: '+r.error);return}
+   token=r.access_token;
+   setTimeout(()=>{token=null},Math.max(60,(r.expires_in||3600)-60)*1000);
+   document.body.dataset.auth='1';
+   refresh();
+  },
+  error_callback:e=>toast('ログインを中断しました: '+(e.type||''))
+ });
+ tc.requestAccessToken();
+}
+$('#lg').onclick=login;
+$('#gs').onclick=openSettings;
+
+async function api(path,q){
+ const u=new URL('https://www.googleapis.com/youtube/v3/'+path);
+ for(const k in q)u.searchParams.set(k,q[k]);
+ if(cfg.key)u.searchParams.set('key',cfg.key);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+token}});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.message||('HTTP '+r.status))}
+ return r.json();
+}
+
+/* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
+let busy=false;
+async function refresh(){
+ if(!token)return login();
+ if(busy)return;busy=true;toast('取得中…');
+ try{
+  const subs=[];let pt='';
+  do{
+   const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:'relevance',...(pt&&{pageToken:pt})});
+   d.items.forEach(x=>subs.push(x.snippet.resourceId.channelId));
+   pt=d.nextPageToken;
+  }while(pt&&subs.length<MAXCH);
+
+  const ids=new Set();let k=0,lastErr=null;
+  await Promise.all(Array.from({length:8},async()=>{
+   while(k<subs.length){
+    const c=subs[k++];
+    try{
+     const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.slice(2),maxResults:3});
+     d.items.forEach(x=>ids.add(x.contentDetails.videoId));
+    }catch(e){lastErr=e}
+   }
+  }));
+  if(!ids.size&&lastErr)throw lastErr;
+
+  const arr=[...ids],all=[];
+  for(let i=0;i<arr.length;i+=50){
+   const d=await api('videos',{part:'snippet',id:arr.slice(i,i+50).join(',')});
+   d.items.forEach(v=>{
+    const t=v.snippet.thumbnails||{},th=t.medium||t.high||t.default||{};
+    all.push({id:v.id,t:v.snippet.title,c:v.snippet.channelTitle,img:th.url||'',at:v.snippet.publishedAt,live:v.snippet.liveBroadcastContent});
+   });
+  }
+  items.live=all.filter(v=>v.live==='live');
+  items.new=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1).slice(0,60);
+  tab=items.live.length?'live':'new';
+  render();
+  toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
+ }catch(e){
+  toast('取得に失敗: '+e.message);
+ }finally{busy=false}
+}
+$('#rf').onclick=refresh;
+
+/* ---------- 設定 ---------- */
+function openSettings(){
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#org').textContent=location.origin;
+ $('#st').showModal();
+}
+$('#sb').onclick=openSettings;
+$('#cx').onclick=()=>$('#st').close();
+$('#sv').onclick=()=>{
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim()};
+ localStorage.setItem('mv_cfg',JSON.stringify(cfg));
+ $('#st').close();toast('設定を保存しました');
+};
+$('#lo').onclick=()=>{
+ if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
+ token=null;items={live:[],new:[]};document.body.dataset.auth='0';render();
+ $('#st').close();toast('ログアウトしました');
+};
+
+/* ---------- 初期化 ---------- */
+paint();render();openDr(true);
+</script>
+</body>
+</html>
