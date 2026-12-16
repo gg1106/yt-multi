@@ -441,4 +441,24 @@ $('#sv').onclick=()=>{
  $('#st').close();toast('設定を保存しました');
 };
 $('#lo').onclick=()=>{
- if(token&&window.google?.accounts)google.accounts.oauth
+if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
+ dropTok();localStorage.removeItem(WAS);localStorage.removeItem('mv_items');
+  items={live:[],new:[]};setAuth(0);render();
+ $('#st').close();toast('ログアウトしました');
+};
+
+/* ---------- 初期化 ---------- */
+paint();render();openDr(true);
+/* 起動時の最優先チェック: localStorageのトークンが有効なら即ログイン済みにして一覧取得 */
+function boot(){
+ if(readTok()){
+  try{const c=JSON.parse(localStorage.getItem('mv_items')||'null');if(c&&c.live&&c.new){items=c;tab=items.live.length?'live':'new';render()}}catch{}
+  setAuth(1);watch();refresh();
+ }else{
+  dropTok();setAuth(0);
+ }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+</script>
+</body>
+</html>
