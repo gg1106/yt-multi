@@ -46,14 +46,16 @@
 })();
 </script>
 <style>
-:root{--bg:#000;--sf:#111214;--ln:#26282c;--tx:#eceef1;--mu:#8b9099;--ac:#6cc3ff;--lv:#ff4b4b;--bar:calc(56px + env(safe-area-inset-bottom,0px))}
+:root{--bg:#000;--sf:#111214;--ln:#26282c;--tx:#eceef1;--mu:#8b9099;--ac:#6cc3ff;--lv:#ff4b4b;--bar:calc(56px + env(safe-area-inset-bottom,0px));--cb:0px;--cr:0px}
+body.chat{--cb:36%}
+@media (orientation:landscape){body.chat{--cb:0px;--cr:max(240px,34%)}}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--bg);color:var(--tx);font:14px/1.4 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
 /* ステージ */
-#stage{position:fixed;inset:env(safe-area-inset-top,0) 0 var(--bar) 0;display:grid;gap:2px;background:#000}
+#stage{position:fixed;inset:env(safe-area-inset-top,0) var(--cr) calc(var(--bar) + var(--cb)) 0;display:grid;gap:2px;background:#000}
 #stage.l1{grid-template:1fr/1fr}
 #stage.l2{grid-template:1fr 1fr/1fr}
 #stage.l3{grid-template:1fr 1fr 1fr/1fr}
@@ -69,7 +71,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 .slot{position:relative;min-width:0;min-height:0;background:#0b0b0c;overflow:hidden}
 .slot.off{display:none}
 .slot.sel{outline:2px solid var(--ac);outline-offset:-2px}
-.slot.zoom{position:fixed;inset:env(safe-area-inset-top,0) 0 var(--bar) 0;z-index:10}
+.slot.zoom{position:fixed;inset:env(safe-area-inset-top,0) var(--cr) calc(var(--bar) + var(--cb)) 0;z-index:10}
 .pl{position:absolute;inset:30px 0 0 0}
 .pl iframe{width:100%;height:100%;border:0;display:block}
 .em{position:absolute;inset:30px 0 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-size:15px}
@@ -88,10 +90,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 /* 下部バー */
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--bar);padding:0 6px env(safe-area-inset-bottom,0);display:flex;align-items:center;justify-content:space-between;background:#0a0a0b;border-top:1px solid var(--ln);z-index:30}
 #lays{display:flex;gap:2px}
-#bar button{height:44px;min-width:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--mu)}
+#bar button{height:44px;min-width:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--mu)}
+#bar #lays button{min-width:38px;width:38px}
+#bar .tb{flex-direction:column;gap:0;height:48px;padding:0 7px}
+.tb span{font-size:17px;line-height:1.15}
+.tb small{font-size:10px;line-height:1.1;white-space:nowrap}
 #bar button.on{color:var(--ac);background:#15222d}
 #bar svg{width:26px;height:19px;fill:none;stroke:currentColor;stroke-width:1.3}
-#lb{padding:0 12px;font-weight:600;color:var(--tx)!important;background:#1c1e22}
+#bar #lb{color:var(--tx);background:#1c1e22}
 
 /* ドロワー */
 #dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
@@ -123,11 +129,25 @@ body[data-auth="2"] #rl{display:flex}
 .pri{background:var(--tx);color:#000;font-weight:700;padding:13px 22px;border-radius:26px}
 .sec{color:var(--ac);padding:8px}
 
+/* チャットパネル */
+#chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
+body.chat #chat{display:flex}
+@media (orientation:landscape){#chat{left:auto;top:env(safe-area-inset-top,0);height:auto;width:max(240px,34%);border-top:0;border-left:1px solid var(--ln)}}
+#chd{display:flex;align-items:center;height:38px;flex:none;border-bottom:1px solid var(--ln)}
+#ctabs{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;padding:0 8px;scrollbar-width:none}
+#ctabs::-webkit-scrollbar{display:none}
+#ctabs button{flex:none;padding:5px 12px;border-radius:16px;background:#1a1c20;color:var(--mu);font-size:12px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctabs button.on{background:var(--tx);color:#000;font-weight:600}
+#chd>button{width:38px;height:38px;color:var(--mu);font-size:16px}
+#cfrm{flex:1;min-height:0;width:100%;border:0;background:#0b0b0c}
+#cmsg{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:var(--mu)}
+
 /* 設定・トースト */
 dialog{margin:auto;width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-radius:14px;padding:18px}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog label{display:block;margin:12px 0 4px;color:var(--mu);font-size:12px}
-dialog input{width:100%;padding:11px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit}
+dialog input,dialog select{width:100%;padding:11px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit}
+dialog input[type=checkbox]{width:auto;padding:0}
 dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 .row button{padding:10px 16px;border-radius:20px;background:#1c1e22}
@@ -159,9 +179,20 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <div id="gr"></div>
 </section>
 
+<section id="chat" aria-label="ライブチャット">
+ <div id="chd">
+  <div id="ctabs"></div>
+  <button id="crl" title="チャットを再読み込み">↻</button>
+  <button id="coff" title="チャットを閉じる">✕</button>
+ </div>
+ <div id="cmsg">配信を選ぶとチャットが表示されます</div>
+ <iframe id="cfrm" title="ライブチャット" allow="autoplay; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</section>
+
 <nav id="bar">
  <div id="lays"></div>
- <button id="lb">▤ 一覧</button>
+ <button id="cb" class="tb" title="チャット ON/OFF"><span>💬</span><small>チャットOFF</small></button>
+ <button id="lb" class="tb"><span>▤</span><small>一覧</small></button>
  <button id="sb" title="設定">⚙</button>
 </nav>
 
@@ -171,6 +202,9 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
  <label for="key">API Key（YouTube Data API v3）</label>
  <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+ <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
+ <label for="am">自動更新の間隔（API無料枠の節約のため15分以上を推奨）</label>
+ <select id="am"><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select>
  <p>承認済みJavaScript生成元に登録するURL：<br><b id="org"></b></p>
  <p>ログアウトすると、この端末に保存されたログイン情報（トークン）を消去します。</p>
  <div class="row">
@@ -198,6 +232,7 @@ let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
 let sel=null,zoom=null,rr=0,drag=null;
+let chatOn=localStorage.getItem('mv_chat')==='1',chatSlot=null,chatId=null;
 const ord=[0,1,2,3];            // ord[位置]=枠index（見た目の並び順）
 const posOf=i=>ord.indexOf(i);
 const slots=[];
@@ -224,7 +259,7 @@ for(let i=0;i<4;i++){
  bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)act(i,a)};
  bindDrag(bar,i);
  $('#stage').append(el);
- slots.push({el,p:null,vid:null,muted:false});
+ slots.push({el,p:null,vid:null,muted:false,ch:''});
 }
 
 /* 枠バーをドラッグして別の枠と入れ替え（タッチ対応・再生は止まらない） */
@@ -276,13 +311,14 @@ function applyAudio(){
   if(s.muted)p.mute();else{p.unMute();p.setVolume(100)}
  });
 }
-async function setVideo(i,id){
+async function setVideo(i,id,ch){
  await ytP;
  const s=slots[i];
  try{s.p?.destroy()}catch{}
  s.p=null;s.muted=false;
  const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
- s.vid=id;s.el.classList.add('has');
+ s.vid=id;s.ch=ch||'';s.el.classList.add('has');
+ if(chatSlot===null||chatSlot===i||!slots[chatSlot].vid)chatSlot=i;
  s.p=new YT.Player(pl.firstChild,{
   videoId:id,
   playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
@@ -297,7 +333,8 @@ async function setVideo(i,id){
 function closeSlot(i){
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;s.vid=null;s.muted=false;
+ s.p=null;s.vid=null;s.muted=false;s.ch='';
+ if(chatSlot===i)chatSlot=null;
  s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
  if(zoom===i)zoom=null;
 }
@@ -315,7 +352,8 @@ function pick(id){
   if(t===undefined){t=vis[rr%n];rr++}
  }
  sel=null;
- setVideo(t,id);
+ const v=[...items.live,...items.new].find(x=>x.id===id);
+ setVideo(t,id,v?v.c:'');
  toast(`枠${posOf(t)+1}にセットしました`);
 }
 
@@ -353,10 +391,33 @@ function paint(){
  });
  document.querySelectorAll('#lays button').forEach(b=>b.classList.toggle('on',b.dataset.l===layout));
  markOn();
+ renderChat();
 }
 function markOn(){
  document.querySelectorAll('.cd').forEach(c=>c.classList.toggle('on',slots.some(s=>s.vid===c.dataset.id)));
 }
+
+/* ---------- ライブチャット ---------- */
+const chatUrl=id=>`https://www.youtube.com/live_chat?v=${encodeURIComponent(id)}&embed_domain=${encodeURIComponent(location.hostname)}&dark_theme=1`;
+function renderChat(){
+ document.body.classList.toggle('chat',chatOn);
+ $('#cb').classList.toggle('on',chatOn);
+ $('#cb small').textContent=chatOn?'チャットON':'チャットOFF';
+ const f=$('#cfrm');
+ if(!chatOn){if(chatId!==null){f.removeAttribute('src');chatId=null}return}
+ const vis=ord.slice(0,LAY[layout].n).filter(j=>slots[j].vid);
+ if(!vis.includes(chatSlot))chatSlot=vis.length?vis[0]:null;
+ $('#ctabs').innerHTML=vis.map(j=>`<button data-i="${j}" class="${j===chatSlot?'on':''}">枠${posOf(j)+1}${slots[j].ch?' '+esc(slots[j].ch):''}</button>`).join('');
+ const id=chatSlot===null?null:slots[chatSlot].vid;
+ $('#cmsg').style.display=id?'none':'flex';
+ f.style.display=id?'block':'none';
+ if(id!==chatId){chatId=id;if(id)f.src=chatUrl(id);else f.removeAttribute('src')}
+}
+function setChat(b){chatOn=b;localStorage.setItem('mv_chat',b?'1':'0');paint()}
+$('#cb').onclick=()=>setChat(!chatOn);
+$('#coff').onclick=()=>setChat(false);
+$('#crl').onclick=()=>{if(chatId)$('#cfrm').src=chatUrl(chatId)};
+$('#ctabs').onclick=e=>{const b=e.target.closest('button');if(b){chatSlot=+b.dataset.i;paint()}};
 
 /* ---------- ドロワー ---------- */
 function openDr(b){
@@ -372,9 +433,11 @@ function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
  $('#nl').textContent=items.live.length;$('#nn').textContent=items.new.length;
  const L=items[tab];
+ const st=$('#gr').scrollTop;
  $('#gr').innerHTML=L.length?L.map(v=>`<button class="cd" data-id="${v.id}"><div class="th"><img loading="lazy" src="${esc(v.img)}" alt="">${v.live==='live'?'<i class="bd">LIVE</i>':`<i class="bd t">${ago(v.at)}</i>`}</div><div class="tt">${esc(v.t)}</div><div class="ch">${esc(v.c)}</div></button>`).join('')
   :`<p class="mt">${tab==='live'?'現在ライブ配信中のチャンネルはありません':'動画が見つかりません'}</p>`;
  markOn();
+ $('#gr').scrollTop=st;
 }
 
 /* ---------- 認証（トークンはlocalStorageに永続化。自動ポップアップはしない） ---------- */
@@ -431,7 +494,7 @@ $('#lg').onclick=login;
 $('#rlb').onclick=login;
 $('#gs').onclick=openSettings;
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();
+ if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();else tick();
 });
 
 async function api(path,q){
@@ -444,10 +507,10 @@ async function api(path,q){
 }
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
-let busy=false;
-async function refresh(){
+let busy=false,lastRef=0;
+async function refresh(quiet){
  if(!hasValid())return login();
- if(busy)return;busy=true;toast('取得中…');
+ if(busy)return;busy=true;lastRef=Date.now();if(!quiet)toast('取得中…');
  try{
   const subs=[];let pt='';
   do{
@@ -478,25 +541,33 @@ async function refresh(){
   }
   items.live=all.filter(v=>v.live==='live');
   items.new=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1).slice(0,60);
-  tab=items.live.length?'live':'new';
+  if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
-  toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
+  $('#rf').title='最終更新 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+  if(!quiet)toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
  }catch(e){
-  if(e.status===401)expired();else toast('取得に失敗: '+e.message);
+  if(e.status===401)expired();else if(!quiet)toast('取得に失敗: '+e.message);
  }finally{busy=false}
 }
-$('#rf').onclick=refresh;
+$('#rf').onclick=()=>refresh();
+/* 自動更新: 画面が見えていてログイン中のときだけ、設定した間隔で一覧を静かに更新 */
+function tick(){
+ if(cfg.auto===false||document.visibilityState!=='visible'||busy)return;
+ if(document.body.dataset.auth!=='1'||!hasValid())return;
+ if(Date.now()-lastRef>=(cfg.min||15)*60000)refresh(true);
+}
+setInterval(tick,30000);
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#am').value=String(cfg.min||15);$('#org').textContent=location.origin;
  $('#st').showModal();
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim()};
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,min:+$('#am').value||15};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
  $('#st').close();toast('設定を保存しました');
 };
