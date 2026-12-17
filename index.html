@@ -129,6 +129,11 @@ body[data-auth="2"] #rl{display:flex}
 .pri{background:var(--tx);color:#000;font-weight:700;padding:13px 22px;border-radius:26px}
 .sec{color:var(--ac);padding:8px}
 
+#fl{display:none;padding:0 14px;color:var(--mu);font-size:13px}
+#fl label{display:flex;align-items:center;gap:8px;padding:6px 0}
+#fl input{width:18px;height:18px;accent-color:var(--ac)}
+body[data-auth="0"] #fl{display:none!important}
+
 /* チャットパネル */
 #chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
@@ -175,6 +180,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
   <button id="cl" title="閉じる">▾</button>
  </div>
  <div id="rl"><span>ログインの有効期限が切れました</span><button id="rlb">Googleで再ログイン</button></div>
+ <div id="fl"><label><input type="checkbox" id="nosh"> ショート動画を除外</label></div>
  <div id="gate">
   <p id="gp">登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。</p>
   <button id="lg" class="pri">Googleアカウントでログイン</button>
@@ -237,12 +243,13 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=200;
+const MAXCH=1000;
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
 let sel=null,zoom=null,rr=0,drag=null;
 let chatOn=localStorage.getItem('mv_chat')==='1',chatSlot=null,chatId=null;
+let noSh=localStorage.getItem('mv_nosh')==='1';
 const ord=[0,1,2,3];            // ord[位置]=枠index（見た目の並び順）
 const posOf=i=>ord.indexOf(i);
 const slots=[];
@@ -461,13 +468,21 @@ function openDr(b){
 $('#lb').onclick=()=>openDr();
 $('#cl').onclick=()=>openDr(false);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+$('#nosh').checked=noSh;
+$('#nosh').onchange=()=>{noSh=$('#nosh').checked;localStorage.setItem('mv_nosh',noSh?'1':'0');render()};
 $('#gr').onclick=e=>{const c=e.target.closest('.cd');if(c)pick(c.dataset.id)};
 
+function dur(iso){const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso||'');return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0}
+function newView(){
+ const L=noSh?items.new.filter(v=>!v.sh):items.new;
+ return L.slice(0,60).concat(L.slice(60).filter(v=>v.nw));
+}
 function ago(s){const m=(Date.now()-new Date(s))/6e4;if(m<60)return Math.max(1,m|0)+'分前';if(m<1440)return(m/60|0)+'時間前';return(m/1440|0)+'日前'}
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
- $('#nl').textContent=items.live.length;$('#nn').textContent=items.new.length;
- const L=items[tab];
+ $('#nl').textContent=items.live.length;$('#nn').textContent=newView().length;
+ $('#fl').style.display=tab==='new'?'flex':'none';
+ const L=tab==='live'?items.live:newView();
  const st=$('#gr').scrollTop;
  $('#gr').innerHTML=L.length?L.map(v=>`<button class="cd" data-id="${v.id}"><div class="th"><img loading="lazy" src="${esc(v.img)}" alt="">${v.live==='live'?'<i class="bd">LIVE</i>':`<i class="bd t">${ago(v.at)}</i>`}</div><div class="tt">${esc(v.t)}</div><div class="ch">${esc(v.c)}</div></button>`).join('')
   :`<p class="mt">${tab==='live'?'現在ライブ配信中のチャンネルはありません':'動画が見つかりません'}</p>`;
@@ -550,38 +565,44 @@ async function refresh(quiet){
  try{
   const subs=[];let pt='';
   do{
-   const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:'relevance',...(pt&&{pageToken:pt})});
-   d.items.forEach(x=>subs.push(x.snippet.resourceId.channelId));
+   const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:'alphabetical',...(pt&&{pageToken:pt})});
+   d.items.forEach(x=>subs.push({id:x.snippet.resourceId.channelId,at:x.snippet.publishedAt}));
    pt=d.nextPageToken;
   }while(pt&&subs.length<MAXCH);
+  subs.sort((a,b)=>a.at<b.at?1:-1);   // 新しく登録したチャンネルを最優先で取得
+  const fresh=new Set(subs.filter(x=>Date.now()-new Date(x.at)<14*864e5).map(x=>x.id));
 
-  const ids=new Set();let k=0,lastErr=null;
+  const ids=new Set();let k=0,lastErr=null,fails=0;
   await Promise.all(Array.from({length:8},async()=>{
    while(k<subs.length){
-    const c=subs[k++];
+    const c=subs[k++].id;
     try{
      const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.slice(2),maxResults:3});
      d.items.forEach(x=>ids.add(x.contentDetails.videoId));
-    }catch(e){lastErr=e}
+    }catch(e){if(e.status!==404){lastErr=e;fails++}}
    }
   }));
   if(!ids.size&&lastErr)throw lastErr;
 
   const arr=[...ids],all=[];
   for(let i=0;i<arr.length;i+=50){
-   const d=await api('videos',{part:'snippet',id:arr.slice(i,i+50).join(',')});
+   const d=await api('videos',{part:'snippet,contentDetails',id:arr.slice(i,i+50).join(',')});
    d.items.forEach(v=>{
-    const t=v.snippet.thumbnails||{},th=t.medium||t.high||t.default||{};
-    all.push({id:v.id,t:v.snippet.title,c:v.snippet.channelTitle,img:th.url||'',at:v.snippet.publishedAt,live:v.snippet.liveBroadcastContent});
+    const sn=v.snippet,t=sn.thumbnails||{},th=t.medium||t.high||t.default||{};
+    const du=dur(v.contentDetails&&v.contentDetails.duration);
+    /* ショート判定: 60秒以下、または3分以下で #shorts 付き（APIにショートのフラグは無いため） */
+    const sh=du>0&&(du<=60||(du<=180&&/#shorts?\b/i.test(sn.title+' '+(sn.description||''))));
+    all.push({id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:fresh.has(sn.channelId)});
    });
   }
   items.live=all.filter(v=>v.live==='live');
-  items.new=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1).slice(0,60);
+  const nl=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1);
+  items.new=nl.slice(0,150).concat(nl.slice(150).filter(v=>v.nw));
   if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
   $('#rf').title='最終更新 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
-  if(!quiet)toast(`ライブ ${items.live.length} 件 / 新着 ${items.new.length} 件`);
+  if(!quiet)toast(`ライブ ${items.live.length} 件 / 新着 ${newView().length} 件`+(fails?` ／ ${fails}ch取得失敗: ${lastErr.message}`:''));
  }catch(e){
   if(e.status===401)expired();else if(!quiet)toast('取得に失敗: '+e.message);
  }finally{busy=false}
