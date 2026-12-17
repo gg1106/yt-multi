@@ -186,7 +186,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
   <button id="coff" title="チャットを閉じる">✕</button>
  </div>
  <div id="cmsg">配信を選ぶとチャットが表示されます</div>
- <iframe id="cfrm" title="ライブチャット" allow="autoplay; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+ <iframe id="cfrm" title="ライブチャット" allow="autoplay; encrypted-media; picture-in-picture; storage-access" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </section>
 
 <nav id="bar">
@@ -207,6 +207,8 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <select id="am"><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select>
  <p>承認済みJavaScript生成元に登録するURL：<br><b id="org"></b></p>
  <p>ログアウトすると、この端末に保存されたログイン情報（トークン）を消去します。</p>
+ <button id="yl" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">PWA内YouTube認証</button>
+ <p>チャットにログインできない場合に使います。このウィンドウでYouTubeのログイン画面へ移動します。完了後はアプリを開き直してください。</p>
  <div class="row">
   <button id="lo">ログアウト</button>
   <button id="cx">閉じる</button>
@@ -566,6 +568,7 @@ function openSettings(){
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
+$('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
  cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,min:+$('#am').value||15};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
