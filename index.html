@@ -59,26 +59,31 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 #stage.l3{grid-template:1fr 1fr 1fr/1fr}
 #stage.l4{grid-template:1fr 1fr/1fr 1fr}
 #stage.lm{grid-template:2fr 1fr/1fr 1fr 1fr}
-#stage.lm .slot:first-child{grid-column:1/-1}
+#stage.lm .slot[data-pos="0"]{grid-column:1/-1}
 @media (orientation:landscape){
  #stage.l2{grid-template:1fr/1fr 1fr}
  #stage.l3{grid-template:1fr/1fr 1fr 1fr}
  #stage.lm{grid-template:1fr 1fr 1fr/3fr 1fr}
- #stage.lm .slot:first-child{grid-column:1;grid-row:1/-1}
+ #stage.lm .slot[data-pos="0"]{grid-column:1;grid-row:1/-1}
 }
 .slot{position:relative;min-width:0;min-height:0;background:#0b0b0c;overflow:hidden}
 .slot.off{display:none}
 .slot.sel{outline:2px solid var(--ac);outline-offset:-2px}
 .slot.zoom{position:fixed;inset:env(safe-area-inset-top,0) 0 var(--bar) 0;z-index:10}
-.pl{position:absolute;inset:0}
+.pl{position:absolute;inset:30px 0 0 0}
 .pl iframe{width:100%;height:100%;border:0;display:block}
-.em{position:absolute;inset:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-size:15px}
+.em{position:absolute;inset:30px 0 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-size:15px}
 .em small{font-size:12px;color:#5d626b}
 .has .em{display:none}
-.ov{display:none;position:absolute;top:6px;right:6px;gap:6px;z-index:2}
-.has .ov{display:flex}
-.ov button{width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.18);font-size:16px;line-height:1}
-.ov button.on{background:var(--ac);border-color:var(--ac);color:#000}
+.bar{position:absolute;inset:0 0 auto 0;height:30px;display:flex;align-items:center;gap:4px;padding:0 3px 0 8px;background:#0e0f11;border-bottom:1px solid #1b1d21;z-index:2;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.sn{flex:1;min-width:0;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt{display:none;gap:4px}
+.has .bt{display:flex}
+.bt button{width:30px;height:26px;border-radius:7px;background:#1c1e22;font-size:14px;line-height:1}
+.bt button.on{background:var(--ac);color:#000}
+.slot.drop{outline:2px dashed var(--ac);outline-offset:-3px}
+.slot.drag .bar{background:#15222d}
+#gh{position:fixed;z-index:60;pointer-events:none;padding:6px 12px;border-radius:16px;background:var(--ac);color:#000;font-weight:700;display:none;transform:translate(-50%,-150%)}
 
 /* 下部バー */
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--bar);padding:0 6px env(safe-area-inset-bottom,0);display:flex;align-items:center;justify-content:space-between;background:#0a0a0b;border-top:1px solid var(--ln);z-index:30}
@@ -175,6 +180,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  </div>
 </dialog>
 
+<div id="gh"></div>
 <div id="ts" role="status"></div>
 
 <script>
@@ -191,7 +197,9 @@ const MAXCH=200;
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
-let sel=null,focus=null,zoom=null,rr=0;
+let sel=null,zoom=null,rr=0,drag=null;
+const ord=[0,1,2,3];            // ord[位置]=枠index（見た目の並び順）
+const posOf=i=>ord.indexOf(i);
 const slots=[];
 
 /* ---------- トースト ---------- */
@@ -201,40 +209,86 @@ let tt;function toast(m){const e=$('#ts');e.textContent=m;e.classList.add('show'
 for(let i=0;i<4;i++){
  const el=document.createElement('div');el.className='slot';
  el.innerHTML=`<div class="pl"></div>
- <button class="em">＋ 動画を選ぶ<small>枠${i+1}</small></button>
- <div class="ov">
-  <button data-a="f" title="この枠だけ音を出す">🔇</button>
-  <button data-a="s" title="この枠の動画を入れ替え">⇄</button>
-  <button data-a="z" title="拡大">⤢</button>
-  <button data-a="x" title="閉じる">✕</button>
+ <button class="em">＋ 動画を選ぶ<small></small></button>
+ <div class="bar" title="ドラッグして枠を入れ替え">
+  <span class="sn"></span>
+  <div class="bt">
+   <button data-a="f" title="この枠の音声ON/OFF">🔊</button>
+   <button data-a="s" title="この枠の動画を入れ替え">⇄</button>
+   <button data-a="z" title="拡大">⤢</button>
+   <button data-a="x" title="閉じる">✕</button>
+  </div>
  </div>`;
  el.querySelector('.em').onclick=()=>{sel=i;paint();openDr(true)};
- el.querySelector('.ov').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)act(i,a)};
+ const bar=el.querySelector('.bar');
+ bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)act(i,a)};
+ bindDrag(bar,i);
  $('#stage').append(el);
- slots.push({el,p:null,vid:null});
+ slots.push({el,p:null,vid:null,muted:false});
+}
+
+/* 枠バーをドラッグして別の枠と入れ替え（タッチ対応・再生は止まらない） */
+function bindDrag(bar,i){
+ bar.addEventListener('pointerdown',e=>{
+  if(e.target.closest('button')||zoom!==null)return;
+  drag={i,x:e.clientX,y:e.clientY,on:false,over:null};
+  bar.setPointerCapture(e.pointerId);
+ });
+ bar.addEventListener('pointermove',e=>{
+  if(!drag||drag.i!==i)return;
+  if(!drag.on){
+   if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<10)return;
+   drag.on=true;slots[i].el.classList.add('drag');$('#gh').style.display='block';
+  }
+  const g=$('#gh');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';g.textContent='枠'+(posOf(i)+1)+' を移動';
+  const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.slot');
+  const ti=t?slots.findIndex(s=>s.el===t):-1;
+  const ok=(ti>=0&&ti!==i&&posOf(ti)<LAY[layout].n)?ti:null;
+  if(ok!==drag.over){
+   if(drag.over!==null)slots[drag.over].el.classList.remove('drop');
+   if(ok!==null)slots[ok].el.classList.add('drop');
+   drag.over=ok;
+  }
+ });
+ const end=e=>{
+  if(!drag||drag.i!==i)return;
+  const d=drag;drag=null;
+  slots[i].el.classList.remove('drag');$('#gh').style.display='none';
+  if(d.over!==null){slots[d.over].el.classList.remove('drop');if(e.type==='pointerup')swapSlots(i,d.over)}
+ };
+ bar.addEventListener('pointerup',end);
+ bar.addEventListener('pointercancel',end);
+}
+function swapSlots(a,b){
+ const pa=posOf(a),pb=posOf(b);
+ ord[pa]=b;ord[pb]=a;
+ paint();
 }
 
 /* ---------- YouTube IFrame API ---------- */
 const ytP=new Promise(r=>{window.onYouTubeIframeAPIReady=r});
 {const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}
 
+/* 各枠は独立して音声ON/OFF。全枠の音声を同時に出せる */
 function applyAudio(){
- slots.forEach((s,i)=>{const p=s.p;if(!p||!p.mute)return;
-  if(i===focus){p.unMute();p.setVolume(100)}else p.mute()});
+ slots.forEach(s=>{
+  const p=s.p;if(!p||!p.mute)return;
+  if(s.muted)p.mute();else{p.unMute();p.setVolume(100)}
+ });
 }
 async function setVideo(i,id){
  await ytP;
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;
+ s.p=null;s.muted=false;
  const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
  s.vid=id;s.el.classList.add('has');
- if(focus===null||!slots[focus].vid)focus=i;
  s.p=new YT.Player(pl.firstChild,{
   videoId:id,
-  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,mute:focus===i?0:1},
+  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
   events:{
    onReady:e=>{applyAudio();e.target.playVideo()},
+   onAutoplayBlocked:()=>{s.muted=true;applyAudio();try{s.p.playVideo()}catch{}paint();toast('自動再生の制限でミュート開始しました。🔇をタップで音声ON')},
    onError:()=>{toast('この動画は埋め込み再生できません');closeSlot(i);paint()}
   }
  });
@@ -243,36 +297,39 @@ async function setVideo(i,id){
 function closeSlot(i){
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;s.vid=null;s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
+ s.p=null;s.vid=null;s.muted=false;
+ s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
  if(zoom===i)zoom=null;
- if(focus===i){const n=LAY[layout].n;focus=slots.findIndex((x,j)=>j!==i&&j<n&&x.vid);if(focus<0)focus=null;applyAudio()}
 }
 function act(i,a){
- if(a==='f'){focus=i;applyAudio()}
+ if(a==='f'){slots[i].muted=!slots[i].muted;applyAudio()}
  else if(a==='z')zoom=zoom===i?null:i;
  else if(a==='x')closeSlot(i);
  else if(a==='s'){sel=i;openDr(true)}
  paint();
 }
 function pick(id){
- const n=LAY[layout].n;let t=sel;
- if(t===null||t>=n){t=slots.slice(0,n).findIndex(s=>!s.vid);if(t<0){t=rr%n;rr++}}
+ const n=LAY[layout].n,vis=ord.slice(0,n);let t=sel;
+ if(t===null||!vis.includes(t)){
+  t=vis.find(j=>!slots[j].vid);
+  if(t===undefined){t=vis[rr%n];rr++}
+ }
  sel=null;
  setVideo(t,id);
- toast(`枠${t+1}にセットしました`);
+ toast(`枠${posOf(t)+1}にセットしました`);
 }
 
 /* ---------- レイアウト ---------- */
 function setLayout(l){
  layout=l;const n=LAY[l].n;
- slots.forEach((s,i)=>{if(i>=n&&s.vid)closeSlot(i)});
- if(sel!==null&&sel>=n)sel=null;
- if(zoom!==null&&zoom>=n)zoom=null;
+ ord.forEach((si,p)=>{if(p>=n&&slots[si].vid)closeSlot(si)});
+ if(sel!==null&&posOf(sel)>=n)sel=null;
+ if(zoom!==null&&posOf(zoom)>=n)zoom=null;
  localStorage.setItem('mv_lay',l);
  paint();
 }
 for(const k in LAY){
- const b=document.createElement('button');b.dataset.l=k;b.title=k;
+ const b=document.createElement('button');b.dataset.l=k;
  b.innerHTML=`<svg viewBox="0 0 20 14">${LAY[k].r.map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="1"/>`).join('')}</svg>`;
  b.onclick=()=>setLayout(k);
  $('#lays').append(b);
@@ -284,11 +341,14 @@ function paint(){
  $('#stage').className=layout;
  const n=LAY[layout].n;
  slots.forEach((s,i)=>{
-  const e=s.el;
-  e.classList.toggle('off',i>=n);
+  const e=s.el,p=posOf(i);
+  e.style.order=p;e.dataset.pos=p;
+  e.classList.toggle('off',p>=n);
   e.classList.toggle('sel',sel===i);
   e.classList.toggle('zoom',zoom===i);
-  const f=e.querySelector('[data-a=f]');f.textContent=focus===i?'🔊':'🔇';f.classList.toggle('on',focus===i);
+  e.querySelector('.sn').textContent='≡ 枠'+(p+1);
+  e.querySelector('.em small').textContent='枠'+(p+1);
+  const f=e.querySelector('[data-a=f]');f.textContent=s.muted?'🔇':'🔊';f.classList.toggle('on',!s.muted);
   e.querySelector('[data-a=z]').textContent=zoom===i?'⤡':'⤢';
  });
  document.querySelectorAll('#lays button').forEach(b=>b.classList.toggle('on',b.dataset.l===layout));
@@ -441,7 +501,7 @@ $('#sv').onclick=()=>{
  $('#st').close();toast('設定を保存しました');
 };
 $('#lo').onclick=()=>{
-if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
+ if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
  dropTok();localStorage.removeItem(WAS);localStorage.removeItem('mv_items');
   items={live:[],new:[]};setAuth(0);render();
  $('#st').close();toast('ログアウトしました');
