@@ -140,6 +140,10 @@ body.chat #chat{display:flex}
 #ctabs button.on{background:var(--tx);color:#000;font-weight:600}
 #chd>button{width:38px;height:38px;color:var(--mu);font-size:16px}
 #cfrm{flex:1;min-height:0;width:100%;border:0;background:#0b0b0c}
+#csend{display:none;flex:none;gap:6px;padding:6px 8px;border-top:1px solid var(--ln);background:var(--sf)}
+#cin{flex:1;min-width:0;padding:9px 14px;border-radius:18px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit;font-size:16px}
+#cgo{padding:0 16px;border-radius:18px;background:var(--tx);color:#000;font-weight:700}
+#cgo:disabled{opacity:.5}
 #cmsg{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;color:var(--mu)}
 
 /* 設定・トースト */
@@ -187,6 +191,10 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  </div>
  <div id="cmsg">配信を選ぶとチャットが表示されます</div>
  <iframe id="cfrm" title="ライブチャット" allow="autoplay; encrypted-media; picture-in-picture; storage-access" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+ <div id="csend">
+  <input id="cin" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="チャットを送信">
+  <button id="cgo">送信</button>
+ </div>
 </section>
 
 <nav id="bar">
@@ -413,11 +421,36 @@ function renderChat(){
  const id=chatSlot===null?null:slots[chatSlot].vid;
  $('#cmsg').style.display=id?'none':'flex';
  f.style.display=id?'block':'none';
+ $('#csend').style.display=id?'flex':'none';
+ if(id)$('#cin').placeholder='枠'+(posOf(chatSlot)+1)+' のチャットに送信';
  if(id!==chatId){chatId=id;if(id)f.src=chatUrl(id);else f.removeAttribute('src')}
 }
 function setChat(b){chatOn=b;localStorage.setItem('mv_chat',b?'1':'0');paint()}
 $('#cb').onclick=()=>setChat(!chatOn);
 $('#coff').onclick=()=>setChat(false);
+/* 投稿: 埋め込みチャットはログインCookieが渡らないため、アプリのOAuthトークンでAPI経由で送信 */
+const lcCache={};
+async function sendChat(){
+ const inp=$('#cin'),txt=inp.value.trim(),id=chatId;
+ if(!txt||!id)return;
+ if(!hasValid()){toast('投稿にはGoogleログインが必要です');openDr(true);return}
+ $('#cgo').disabled=true;
+ try{
+  if(!lcCache[id]){
+   const d=await api('videos',{part:'liveStreamingDetails',id});
+   lcCache[id]=d.items?.[0]?.liveStreamingDetails?.activeLiveChatId||'';
+  }
+  if(!lcCache[id]){toast('この配信にはチャットを投稿できません（ライブ中でない、またはチャット無効）');return}
+  await api('liveChat/messages',{part:'snippet'},{snippet:{liveChatId:lcCache[id],type:'textMessageEvent',textMessageDetails:{messageText:txt}}});
+  inp.value='';toast('送信しました');
+ }catch(e){
+  if(e.status===401){expired();toast('ログインの有効期限が切れました。再ログインしてください')}
+  else if(e.status===403)toast('投稿できません: '+e.message);
+  else toast('送信に失敗: '+e.message);
+ }finally{$('#cgo').disabled=false}
+}
+$('#cgo').onclick=sendChat;
+$('#cin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sendChat()}});
 $('#crl').onclick=()=>{if(chatId)$('#cfrm').src=chatUrl(chatId)};
 $('#ctabs').onclick=e=>{const b=e.target.closest('button');if(b){chatSlot=+b.dataset.i;paint()}};
 
@@ -443,7 +476,7 @@ function render(){
 }
 
 /* ---------- 認証（トークンはlocalStorageに永続化。自動ポップアップはしない） ---------- */
-const K_TOK='access_token',K_EXP='token_expiry',WAS='mv_was',SKEW=60000;
+const K_TOK='access_token',K_EXP='token_expiry',WAS='mv_was',SKEW=60000,SCOPE_V='2';
 let token=null,exp=0,tmr=null;
 const hasValid=()=>!!token&&Date.now()<exp-SKEW;
 const hasList=()=>items.live.length+items.new.length>0;
@@ -452,7 +485,7 @@ const hasList=()=>items.live.length+items.new.length>0;
 /* localStorageだけを見て判定（Google側スクリプトの読み込みは待たない） */
 function readTok(){
  const t=localStorage.getItem(K_TOK),e=Number(localStorage.getItem(K_EXP));
- if(t&&e&&Date.now()<e-SKEW){token=t;exp=e;return true}
+ if(t&&e&&Date.now()<e-SKEW&&localStorage.getItem('mv_scope')===SCOPE_V){token=t;exp=e;return true}
  return false;
 }
 function saveTok(t,sec){
@@ -460,6 +493,7 @@ function saveTok(t,sec){
  localStorage.setItem(K_TOK,t);
  localStorage.setItem(K_EXP,String(exp));
  localStorage.setItem(WAS,'1');
+ localStorage.setItem('mv_scope',SCOPE_V);
  watch();
 }
 function dropTok(){token=null;exp=0;localStorage.removeItem(K_TOK);localStorage.removeItem(K_EXP);clearTimeout(tmr)}
@@ -476,7 +510,7 @@ function initTc(){
  if(!window.google?.accounts||!cfg.cid)return false;
  tc=google.accounts.oauth2.initTokenClient({
   client_id:cfg.cid,
-  scope:'https://www.googleapis.com/auth/youtube.readonly',
+  scope:'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl',
   callback:r=>{
    if(r.error||!r.access_token){toast('ログインに失敗しました: '+(r.error||''));return}
    saveTok(r.access_token,r.expires_in);
@@ -499,11 +533,11 @@ document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();else tick();
 });
 
-async function api(path,q){
+async function api(path,q,body){
  const u=new URL('https://www.googleapis.com/youtube/v3/'+path);
  for(const k in q)u.searchParams.set(k,q[k]);
  if(cfg.key)u.searchParams.set('key',cfg.key);
- const r=await fetch(u,{headers:{Authorization:'Bearer '+token}});
+ const r=await fetch(u,body?{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{Authorization:'Bearer '+token}});
  if(!r.ok){const e=await r.json().catch(()=>({}));const er=new Error(e.error?.message||('HTTP '+r.status));er.status=r.status;throw er}
  return r.json();
 }
