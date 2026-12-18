@@ -108,6 +108,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 .tabs button{padding:8px 14px;border-radius:20px;color:var(--mu);background:#1a1c20}
 .tabs button.on{background:var(--tx);color:#000;font-weight:600}
 .tabs b{font-weight:600;margin-left:2px}
+.tabs button[data-t=live] b{color:var(--lv)}
+.tabs button.on[data-t=live] b{color:#c4001a}
 .hd>button{width:40px;height:40px;border-radius:50%;font-size:18px;color:var(--mu)}
 #gr{flex:1;overflow:auto;padding:8px 12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px 10px;align-content:start;-webkit-overflow-scrolling:touch}
 .cd{text-align:left;display:block;width:100%;min-width:0}
@@ -217,7 +219,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <label for="key">API Key（YouTube Data API v3）</label>
  <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
- <label for="am">自動更新の間隔（API無料枠の節約のため15分以上を推奨）</label>
+ <label for="am">一覧の自動更新間隔（ライブ配信は別に約2分ごと軽量チェック）</label>
  <select id="am"><option value="5">5分</option><option value="10">10分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select>
  <p>承認済みJavaScript生成元に登録するURL：<br><b id="org"></b></p>
  <p>ログアウトすると、この端末に保存されたログイン情報（トークン）を消去します。</p>
@@ -558,7 +560,42 @@ async function api(path,q,body){
 }
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
-let busy=false,lastRef=0;
+let busy=false,lastRef=0,lastLive=0;const srch={};
+const LITE='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,thumbnails/medium/url))';
+const FULL='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,description,thumbnails/medium/url),contentDetails/duration)';
+function toItem(v,fresh){
+ const sn=v.snippet,t=sn.thumbnails||{},th=t.medium||t.high||t.default||{};
+ const du=dur(v.contentDetails&&v.contentDetails.duration);
+ /* ショート判定: 60秒以下、または3分以下で #shorts 付き（APIにショートのフラグは無いため） */
+ const sh=du>0&&(du<=60||(du<=180&&/#shorts?\b/i.test(sn.title+' '+(sn.description||''))));
+ return {id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:!!fresh&&fresh.has(sn.channelId)};
+}
+/* ライブ専用の軽量チェック（約2分ごと）: 配信予定→ライブ中、ライブ→終了の変化だけを追う。消費は1〜数単位 */
+async function liveCheck(){
+ if(busy||!items.watch||!items.watch.length)return;
+ busy=true;lastLive=Date.now();
+ try{
+  const prev=new Set(items.live.map(v=>v.id)),res=[];
+  for(let i=0;i<items.watch.length;i+=50){
+   const d=await api('videos',{part:'snippet',id:items.watch.slice(i,i+50).join(','),fields:LITE});
+   d.items.forEach(v=>res.push(toItem(v)));
+  }
+  items.live=res.filter(v=>v.live==='live');
+  items.watch=res.filter(v=>v.live!=='none').map(v=>v.id);
+  const nw=items.live.filter(v=>!prev.has(v.id));
+  if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'));
+  render();
+  try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
+ }catch(e){if(e.status===401)expired()}
+ finally{busy=false}
+}
+setInterval(()=>{
+ if(cfg.auto===false||document.visibilityState!=='visible'||busy)return;
+ if(document.body.dataset.auth!=='1'||!hasValid())return;
+ if(Date.now()-lastLive>=120000)liveCheck();
+},30000);
+
+
 async function refresh(quiet){
  if(!hasValid())return login();
  if(busy)return;busy=true;lastRef=Date.now();if(!quiet)toast('取得中…');
@@ -572,39 +609,58 @@ async function refresh(quiet){
   subs.sort((a,b)=>a.at<b.at?1:-1);   // 新しく登録したチャンネルを最優先で取得
   const fresh=new Set(subs.filter(x=>Date.now()-new Date(x.at)<14*864e5).map(x=>x.id));
 
-  const ids=new Set();let k=0,lastErr=null,fails=0;
+  /* ライブ検出用に各チャンネルの直近10本を見る（新着一覧に使うのは先頭3本だけ）。取得数を増やしてもAPI消費は同じ */
+  const ids=new Set(),newIds=new Set();let k=0,lastErr=null,fails=0;
   await Promise.all(Array.from({length:8},async()=>{
    while(k<subs.length){
     const c=subs[k++].id;
     try{
-     const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.slice(2),maxResults:3});
-     d.items.forEach(x=>ids.add(x.contentDetails.videoId));
+     const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.slice(2),maxResults:10});
+     d.items.forEach((x,j)=>{const v=x.contentDetails.videoId;ids.add(v);if(j<3)newIds.add(v)});
     }catch(e){if(e.status!==404){lastErr=e;fails++}}
    }
   }));
+  (items.watch||[]).forEach(v=>ids.add(v));   // 配信予定・ライブ中の動画は投稿順に関係なく状態を追跡
+
+  /* 新規登録チャンネルは手動更新時に search.list でライブ配信を直接確認（1回100単位・最大5ch・10分に1回まで） */
+  if(!quiet){
+   let n=0;
+   for(const c of subs){
+    if(n>=5)break;
+    if(!fresh.has(c.id)||Date.now()-(srch[c.id]||0)<6e5)continue;
+    n++;srch[c.id]=Date.now();
+    try{
+     const d=await api('search',{part:'snippet',channelId:c.id,eventType:'live',type:'video',maxResults:5});
+     d.items.forEach(x=>{if(x.id&&x.id.videoId)ids.add(x.id.videoId)});
+    }catch(e){lastErr=lastErr||e}
+   }
+  }
   if(!ids.size&&lastErr)throw lastErr;
 
   const arr=[...ids],all=[];
-  for(let i=0;i<arr.length;i+=50){
-   const d=await api('videos',{part:'snippet,contentDetails',id:arr.slice(i,i+50).join(',')});
-   d.items.forEach(v=>{
-    const sn=v.snippet,t=sn.thumbnails||{},th=t.medium||t.high||t.default||{};
-    const du=dur(v.contentDetails&&v.contentDetails.duration);
-    /* ショート判定: 60秒以下、または3分以下で #shorts 付き（APIにショートのフラグは無いため） */
-    const sh=du>0&&(du<=60||(du<=180&&/#shorts?\b/i.test(sn.title+' '+(sn.description||''))));
-    all.push({id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:fresh.has(sn.channelId)});
-   });
-  }
+  const getV=async(list,part,fields)=>{
+   for(let i=0;i<list.length;i+=50){
+    const d=await api('videos',{part,id:list.slice(i,i+50).join(','),fields});
+    d.items.forEach(v=>all.push(toItem(v,fresh)));
+   }
+  };
+  await getV(arr.filter(v=>newIds.has(v)),'snippet,contentDetails',FULL);
+  await getV(arr.filter(v=>!newIds.has(v)),'snippet',LITE);
+
+  const prevLive=new Set(items.live.map(v=>v.id));
   items.live=all.filter(v=>v.live==='live');
-  const nl=all.filter(v=>v.live==='none').sort((a,b)=>a.at<b.at?1:-1);
+  items.watch=all.filter(v=>v.live!=='none').map(v=>v.id);
+  const nl=all.filter(v=>v.live==='none'&&newIds.has(v.id)).sort((a,b)=>a.at<b.at?1:-1);
   items.new=nl.slice(0,150).concat(nl.slice(150).filter(v=>v.nw));
+  lastLive=Date.now();
+  if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'))}
   if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
   $('#rf').title='最終更新 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
   if(!quiet)toast(`ライブ ${items.live.length} 件 / 新着 ${newView().length} 件`+(fails?` ／ ${fails}ch取得失敗: ${lastErr.message}`:''));
  }catch(e){
-  if(e.status===401)expired();else if(!quiet)toast('取得に失敗: '+e.message);
+  if(e.status===401)expired();else if(!quiet||/quota/i.test(e.message))toast('取得に失敗: '+e.message);
  }finally{busy=false}
 }
 $('#rf').onclick=()=>refresh();
@@ -612,20 +668,20 @@ $('#rf').onclick=()=>refresh();
 function tick(){
  if(cfg.auto===false||document.visibilityState!=='visible'||busy)return;
  if(document.body.dataset.auth!=='1'||!hasValid())return;
- if(Date.now()-lastRef>=(cfg.min||15)*60000)refresh(true);
+ if(Date.now()-lastRef>=(cfg.min||30)*60000)refresh(true);
 }
 setInterval(tick,30000);
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#am').value=String(cfg.min||15);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  $('#st').showModal();
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,min:+$('#am').value||15};
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
  $('#st').close();toast('設定を保存しました');
 };
