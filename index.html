@@ -257,7 +257,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='2026-12-18-d4';
+const MAXCH=1000,VER='2026-12-18-d5';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -613,7 +613,9 @@ function dgText(){
  return [
   'バージョン: '+VER,
   '最終更新: '+new Date(diag.t).toLocaleString('ja-JP'),
-  '登録チャンネル取得: '+diag.subs+'件',
+  '登録チャンネル取得: '+diag.subs+'件（3種の並び順の和集合）',
+  '認証中のチャンネル: '+(diag.sd.me||'不明'),
+  'API報告の登録数/取得数: '+['alphabetical','relevance','unread'].filter(o=>diag.sd[o]).map(o=>o+' '+diag.sd[o].total+'/'+diag.sd[o].got+(diag.sd[o].err?' ×'+diag.sd[o].err:'')).join('、'),
   '直近14日の登録: '+diag.fresh.length+'件 '+diag.fresh.slice(0,5).join('、'),
   '動画なし(404): '+diag.n404+'件 '+diag.nf.slice(0,5).join('、'),
   '取得エラー: '+(diag.pe||'なし'),
@@ -663,16 +665,34 @@ async function refresh(quiet){
  if(!hasValid())return login();
  if(busy)return;busy=true;lastRef=Date.now();if(!quiet)toast('取得中…');
  try{
-  const subs=[];let pt='';
-  do{
-   const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:'alphabetical',...(pt&&{pageToken:pt})});
-   d.items.forEach(x=>subs.push({id:x.snippet.resourceId.channelId,at:x.snippet.publishedAt,name:x.snippet.title}));
-   pt=d.nextPageToken;
-  }while(pt&&subs.length<MAXCH);
+  const mp=new Map(),sd={};
+  /* 認証中のチャンネル（ブランドアカウントか）を確認 */
+  if(!quiet){try{const cs=await api('channels',{part:'snippet',mine:'true',fields:'items(snippet/title)'});sd.me=cs.items&&cs.items[0]?cs.items[0].snippet.title:'(なし)'}catch(e){sd.me='(取得不可)'}}
+  else if(diag&&diag.sd)sd.me=diag.sd.me;
+  /* 登録チャンネルの取得: 並び順によって取りこぼしが出ることがあるため、手動更新時は3種類の順で取得して和集合にする */
+  const getSubs=async o=>{
+   let pt='',got=0,total=null;
+   do{
+    const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:o,...(pt&&{pageToken:pt})});
+    if(total===null&&d.pageInfo)total=d.pageInfo.totalResults;
+    d.items.forEach(x=>{got++;mp.set(x.snippet.resourceId.channelId,{id:x.snippet.resourceId.channelId,at:x.snippet.publishedAt,name:x.snippet.title})});
+    pt=d.nextPageToken;
+   }while(pt&&got<MAXCH);
+   sd[o]={got,total};
+  };
+  if(quiet){
+   try{JSON.parse(localStorage.getItem('mv_subs')||'[]').forEach(x=>mp.set(x.id,x))}catch{}
+   await getSubs('alphabetical');
+  }else{
+   await Promise.all(['alphabetical','relevance','unread'].map(o=>getSubs(o).catch(e=>{sd[o]={got:0,total:null,err:e.message}})));
+  }
+  const subs=[...mp.values()];
+  if(!subs.length&&sd.alphabetical&&sd.alphabetical.err)throw new Error(sd.alphabetical.err);
+  try{localStorage.setItem('mv_subs',JSON.stringify(subs))}catch{}
   subs.sort((a,b)=>a.at<b.at?1:-1);   // 新しく登録したチャンネルを最優先で取得
   const fresh=new Set(subs.filter(x=>Date.now()-new Date(x.at)<14*864e5).map(x=>x.id));
   const cn={};subs.forEach(x=>{cn[x.id]=x.name});subsAll=subs;
-  diag={t:Date.now(),subs:subs.length,fresh:subs.filter(x=>fresh.has(x.id)).map(x=>x.name),n404:0,nf:[],pe:'',search:[],live:0,watch:0};
+  diag={t:Date.now(),subs:subs.length,fresh:subs.filter(x=>fresh.has(x.id)).map(x=>x.name),n404:0,nf:[],pe:'',search:[],live:0,watch:0,sd};
 
   /* ライブ検出用に各チャンネルの直近10本を見る（新着一覧に使うのは先頭3本だけ）。取得数を増やしてもAPI消費は同じ */
   const ids=new Set(),newIds=new Set();let k=0,lastErr=null,fails=0;
