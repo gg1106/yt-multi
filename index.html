@@ -136,6 +136,8 @@ body[data-auth="2"] #rl{display:flex}
 #fl input{width:18px;height:18px;accent-color:var(--ac)}
 body[data-auth="0"] #fl{display:none!important}
 
+#dgo{margin-top:12px;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--tx);background:#000;border:1px solid var(--ln);border-radius:8px;padding:10px}
+
 /* チャットパネル */
 #chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
@@ -225,6 +227,8 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <p>ログアウトすると、この端末に保存されたログイン情報（トークン）を消去します。</p>
  <button id="yl" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">PWA内YouTube認証</button>
  <p>チャットにログインできない場合に使います。このウィンドウでYouTubeのログイン画面へ移動します。完了後はアプリを開き直してください。</p>
+ <button id="dgb" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">診断（取得状況を確認）</button>
+ <p id="ver"></p>
  <div class="row">
   <button id="lo">ログアウト</button>
   <button id="cx">閉じる</button>
@@ -232,6 +236,14 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  </div>
 </dialog>
 
+<dialog id="dg">
+ <h2 style="font-size:16px">診断</h2>
+ <label for="dgq">チャンネル名の一部（空欄なら前回の更新結果）</label>
+ <input id="dgq" autocomplete="off" placeholder="例: ホロライブ">
+ <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="dgs"> ライブ検索も行う（約100単位）</label>
+ <pre id="dgo"></pre>
+ <div class="row"><button id="dgx">閉じる</button><button id="dgg" class="pri">調べる</button></div>
+</dialog>
 <div id="gh"></div>
 <div id="ts" role="status"></div>
 
@@ -245,7 +257,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000;
+const MAXCH=1000,VER='2026-12-18-d4';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -560,7 +572,7 @@ async function api(path,q,body){
 }
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
-let busy=false,lastRef=0,lastLive=0;const srch={};
+let busy=false,lastRef=0,lastLive=0,diag=null,subsAll=[];const srch={};
 const LITE='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,thumbnails/medium/url))';
 const FULL='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,description,thumbnails/medium/url),contentDetails/duration)';
 function toItem(v,fresh){
@@ -595,6 +607,57 @@ setInterval(()=>{
  if(Date.now()-lastLive>=120000)liveCheck();
 },30000);
 
+/* ---------- 診断（取得状況の確認） ---------- */
+function dgText(){
+ if(!diag)return '更新結果: まだありません（一覧の↻で更新してください）';
+ return [
+  'バージョン: '+VER,
+  '最終更新: '+new Date(diag.t).toLocaleString('ja-JP'),
+  '登録チャンネル取得: '+diag.subs+'件',
+  '直近14日の登録: '+diag.fresh.length+'件 '+diag.fresh.slice(0,5).join('、'),
+  '動画なし(404): '+diag.n404+'件 '+diag.nf.slice(0,5).join('、'),
+  '取得エラー: '+(diag.pe||'なし'),
+  'ライブ検索: '+(diag.search.map(x=>x.n+(x.err?' ×'+x.err:' → '+x.k+'件')).join('、')||'未実行（手動更新時のみ）'),
+  'ライブ中: '+diag.live+'件 / 追跡中: '+diag.watch+'件'
+ ].join('\n');
+}
+async function dgFind(){
+ const q=$('#dgq').value.trim().toLowerCase(),out=$('#dgo');
+ if(!q){out.textContent=dgText();return}
+ if(!hasValid()){out.textContent='ログインが必要です';return}
+ const m=subsAll.filter(x=>(x.name||'').toLowerCase().includes(q)).slice(0,3);
+ if(!m.length){
+  out.textContent='「'+q+'」に一致するチャンネルは、取得した登録チャンネル '+subsAll.length+' 件の中にありません。\n・更新（↻）がまだ／失敗している\n・別のGoogleアカウント／ブランドアカウントで登録した\n・チャンネル名が違う\nのいずれかです。\n\n'+dgText();
+  return;
+ }
+ out.textContent='調査中…';let t='';
+ for(const c of m){
+  t+='■ '+c.name+'\n  登録日: '+c.at+'\n';
+  try{
+   const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.id.slice(2),maxResults:10});
+   const ids=d.items.map(x=>x.contentDetails.videoId);
+   t+='  アップロード一覧: '+ids.length+'本\n';
+   if(ids.length){
+    const v=await api('videos',{part:'snippet',id:ids.join(','),fields:LITE});
+    v.items.forEach(x=>{t+='   - ['+x.snippet.liveBroadcastContent+'] '+x.snippet.title.slice(0,36)+'\n'});
+   }
+  }catch(e){t+='  アップロード一覧エラー: '+(e.status||'')+' '+e.message+'\n'}
+  if($('#dgs').checked){
+   try{
+    const d=await api('search',{part:'snippet',channelId:c.id,eventType:'live',type:'video',maxResults:5});
+    t+='  ライブ検索: '+d.items.length+'件\n';
+    d.items.forEach(x=>{t+='   - '+x.snippet.title.slice(0,36)+'\n'});
+   }catch(e){t+='  ライブ検索エラー: '+e.message+'\n'}
+  }
+ }
+ out.textContent=t+'\n'+dgText();
+}
+$('#dgb').onclick=()=>{$('#st').close();$('#dgo').textContent=dgText();$('#dg').showModal()};
+$('#dgg').onclick=dgFind;
+$('#dgx').onclick=()=>$('#dg').close();
+$('#dgq').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();dgFind()}});
+
+
 
 async function refresh(quiet){
  if(!hasValid())return login();
@@ -603,11 +666,13 @@ async function refresh(quiet){
   const subs=[];let pt='';
   do{
    const d=await api('subscriptions',{part:'snippet',mine:'true',maxResults:50,order:'alphabetical',...(pt&&{pageToken:pt})});
-   d.items.forEach(x=>subs.push({id:x.snippet.resourceId.channelId,at:x.snippet.publishedAt}));
+   d.items.forEach(x=>subs.push({id:x.snippet.resourceId.channelId,at:x.snippet.publishedAt,name:x.snippet.title}));
    pt=d.nextPageToken;
   }while(pt&&subs.length<MAXCH);
   subs.sort((a,b)=>a.at<b.at?1:-1);   // 新しく登録したチャンネルを最優先で取得
   const fresh=new Set(subs.filter(x=>Date.now()-new Date(x.at)<14*864e5).map(x=>x.id));
+  const cn={};subs.forEach(x=>{cn[x.id]=x.name});subsAll=subs;
+  diag={t:Date.now(),subs:subs.length,fresh:subs.filter(x=>fresh.has(x.id)).map(x=>x.name),n404:0,nf:[],pe:'',search:[],live:0,watch:0};
 
   /* ライブ検出用に各チャンネルの直近10本を見る（新着一覧に使うのは先頭3本だけ）。取得数を増やしてもAPI消費は同じ */
   const ids=new Set(),newIds=new Set();let k=0,lastErr=null,fails=0;
@@ -617,7 +682,7 @@ async function refresh(quiet){
     try{
      const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.slice(2),maxResults:10});
      d.items.forEach((x,j)=>{const v=x.contentDetails.videoId;ids.add(v);if(j<3)newIds.add(v)});
-    }catch(e){if(e.status!==404){lastErr=e;fails++}}
+    }catch(e){if(e.status===404){diag.n404++;if(diag.nf.length<30)diag.nf.push(cn[c]||c)}else{lastErr=e;fails++;diag.pe=e.message}}
    }
   }));
   (items.watch||[]).forEach(v=>ids.add(v));   // 配信予定・ライブ中の動画は投稿順に関係なく状態を追跡
@@ -628,11 +693,12 @@ async function refresh(quiet){
    for(const c of subs){
     if(n>=5)break;
     if(!fresh.has(c.id)||Date.now()-(srch[c.id]||0)<6e5)continue;
-    n++;srch[c.id]=Date.now();
+    n++;
     try{
      const d=await api('search',{part:'snippet',channelId:c.id,eventType:'live',type:'video',maxResults:5});
      d.items.forEach(x=>{if(x.id&&x.id.videoId)ids.add(x.id.videoId)});
-    }catch(e){lastErr=lastErr||e}
+     srch[c.id]=Date.now();diag.search.push({n:cn[c.id]||c.id,k:d.items.length});
+    }catch(e){lastErr=lastErr||e;diag.search.push({n:cn[c.id]||c.id,err:e.message})}
    }
   }
   if(!ids.size&&lastErr)throw lastErr;
@@ -652,13 +718,13 @@ async function refresh(quiet){
   items.watch=all.filter(v=>v.live!=='none').map(v=>v.id);
   const nl=all.filter(v=>v.live==='none'&&newIds.has(v.id)).sort((a,b)=>a.at<b.at?1:-1);
   items.new=nl.slice(0,150).concat(nl.slice(150).filter(v=>v.nw));
-  lastLive=Date.now();
+  lastLive=Date.now();diag.live=items.live.length;diag.watch=items.watch.length;
   if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'))}
   if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
   $('#rf').title='最終更新 '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
-  if(!quiet)toast(`ライブ ${items.live.length} 件 / 新着 ${newView().length} 件`+(fails?` ／ ${fails}ch取得失敗: ${lastErr.message}`:''));
+  if(!quiet)toast(`登録${subs.length}ch ／ ライブ ${items.live.length} ／ 新着 ${newView().length}`+(fails?` ／ ${fails}ch失敗: ${lastErr.message}`:'')+(diag.n404?` ／ 動画なし${diag.n404}ch`:'')+(diag.search.some(x=>x.err)?' ／ ライブ検索エラー':''));
  }catch(e){
   if(e.status===401)expired();else if(!quiet||/quota/i.test(e.message))toast('取得に失敗: '+e.message);
  }finally{busy=false}
@@ -674,7 +740,7 @@ setInterval(tick,30000);
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  $('#st').showModal();
 }
 $('#sb').onclick=openSettings;
