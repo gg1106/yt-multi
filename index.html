@@ -138,6 +138,12 @@ body[data-auth="0"] #fl{display:none!important}
 
 #dgo{margin-top:12px;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--tx);background:#000;border:1px solid var(--ln);border-radius:8px;padding:10px}
 
+dialog a{color:var(--ac)}
+.xr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.xr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xr button{padding:4px 10px;color:var(--mu)}
+#xls{max-height:26vh;overflow:auto;margin-top:10px}
+
 /* チャットパネル */
 #chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
@@ -159,7 +165,7 @@ body.chat #chat{display:flex}
 dialog{margin:auto;width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-radius:14px;padding:18px}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog label{display:block;margin:12px 0 4px;color:var(--mu);font-size:12px}
-dialog input,dialog select{width:100%;padding:11px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit}
+dialog input,dialog select,dialog textarea{width:100%;padding:11px;border-radius:8px;border:1px solid var(--ln);background:#000;color:var(--tx);font:inherit}
 dialog input[type=checkbox]{width:auto;padding:0}
 dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
@@ -228,6 +234,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <button id="yl" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">PWA内YouTube認証</button>
  <p>チャットにログインできない場合に使います。このウィンドウでYouTubeのログイン画面へ移動します。完了後はアプリを開き直してください。</p>
  <button id="dgb" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">診断（取得状況を確認）</button>
+ <button id="xb" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">手動追加チャンネル（APIが返さない登録分）</button>
  <p id="ver"></p>
  <div class="row">
   <button id="lo">ログアウト</button>
@@ -236,6 +243,16 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  </div>
 </dialog>
 
+<dialog id="xd">
+ <h2 style="font-size:16px">手動追加チャンネル</h2>
+ <p>APIが返さない登録チャンネルを補います。1行に1つ、@ハンドル・チャンネルURL・チャンネルID（UC…）のどれでも貼り付けできます。</p>
+ <p><a href="https://takeout.google.com/settings/takeout/custom/youtube" target="_blank" rel="noopener">Googleデータエクスポート（Takeout）を開く</a><br>「すべてのYouTubeデータが含まれます」→「登録チャンネル」だけを選んでエクスポートし、ダウンロードしたZIPかCSVを下で選びます。出力された件数が実際の登録数と合うか確認してください。</p>
+ <textarea id="xta" rows="5" autocapitalize="off" spellcheck="false" placeholder="@example&#10;https://www.youtube.com/channel/UC..."></textarea>
+ <label for="xfl">TakeoutのZIP、またはCSVを読み込む</label>
+ <input id="xfl" type="file" accept=".zip,.csv,.txt">
+ <div id="xls"></div>
+ <div class="row"><button id="xcx">閉じる</button><button id="xad" class="pri">追加</button></div>
+</dialog>
 <dialog id="dg">
  <h2 style="font-size:16px">診断</h2>
  <label for="dgq">チャンネル名の一部（空欄なら前回の更新結果）</label>
@@ -257,7 +274,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='2026-12-18-d5';
+const MAXCH=1000,VER='Ver1.15';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -572,7 +589,7 @@ async function api(path,q,body){
 }
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
-let busy=false,lastRef=0,lastLive=0,diag=null,subsAll=[];const srch={};
+let busy=false,lastRef=0,lastLive=0,diag=null,subsAll=[],apiIds=new Set();const srch={};
 const LITE='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,thumbnails/medium/url))';
 const FULL='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,description,thumbnails/medium/url),contentDetails/duration)';
 function toItem(v,fresh){
@@ -615,6 +632,7 @@ function dgText(){
   '最終更新: '+new Date(diag.t).toLocaleString('ja-JP'),
   '登録チャンネル取得: '+diag.subs+'件（3種の並び順の和集合）',
   '認証中のチャンネル: '+(diag.sd.me||'不明'),
+  '手動追加チャンネル: '+(diag.man||0)+'件',
   'API報告の登録数/取得数: '+['alphabetical','relevance','unread'].filter(o=>diag.sd[o]).map(o=>o+' '+diag.sd[o].total+'/'+diag.sd[o].got+(diag.sd[o].err?' ×'+diag.sd[o].err:'')).join('、'),
   '直近14日の登録: '+diag.fresh.length+'件 '+diag.fresh.slice(0,5).join('、'),
   '動画なし(404): '+diag.n404+'件 '+diag.nf.slice(0,5).join('、'),
@@ -659,6 +677,104 @@ $('#dgg').onclick=dgFind;
 $('#dgx').onclick=()=>$('#dg').close();
 $('#dgq').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();dgFind()}});
 
+/* ---------- 手動追加チャンネル ---------- */
+let extra=[];try{extra=JSON.parse(localStorage.getItem('mv_extra')||'[]')}catch{}
+const saveExtra=()=>localStorage.setItem('mv_extra',JSON.stringify(extra));
+function renderExtra(){
+ $('#xls').innerHTML=extra.length
+  ?extra.map((x,i)=>`<div class="xr"><span>${esc(x.name||x.id)}</span><button data-i="${i}" title="削除">✕</button></div>`).join('')
+  :'<p>まだ追加していません</p>';
+}
+async function addExtra(){
+ if(!hasValid()){toast('先にログインしてください');return}
+ const ids=new Set(),hs=new Set();
+ $('#xta').value.split(/\r?\n/).forEach(ln=>{
+  const m=ln.match(/UC[\w-]{22}/);
+  if(m){ids.add(m[0]);return}
+  const h=ln.match(/@([\w.%-]+)/);
+  if(h){try{hs.add(decodeURIComponent(h[1]))}catch{hs.add(h[1])}}
+ });
+ let skipped=0;
+ [...ids].forEach(id=>{if(apiIds.has(id)){ids.delete(id);skipped++}});
+ if(!ids.size&&!hs.size){toast(skipped?`${skipped}件はすべてAPIで取得済みです`:'チャンネルIDまたは@ハンドルが見つかりません');return}
+ $('#xad').disabled=true;
+ const found=[];let miss=0;
+ try{
+  const il=[...ids];
+  for(let i=0;i<il.length;i+=50){
+   const d=await api('channels',{part:'snippet',id:il.slice(i,i+50).join(','),fields:'items(id,snippet/title)'});
+   (d.items||[]).forEach(c=>found.push({id:c.id,name:c.snippet.title}));
+   miss+=il.slice(i,i+50).length-(d.items||[]).length;
+  }
+  for(const h of hs){
+   try{
+    const d=await api('channels',{part:'snippet',forHandle:'@'+h,fields:'items(id,snippet/title)'});
+    if(d.items&&d.items[0])found.push({id:d.items[0].id,name:d.items[0].snippet.title});else miss++;
+   }catch(e){miss++}
+  }
+  const have=new Set(extra.map(x=>x.id));
+  const add=found.filter((c,i)=>!have.has(c.id)&&found.findIndex(y=>y.id===c.id)===i);
+  /* 少数の追加は「新規登録」として優先取得、大量インポートは通常扱い */
+  const at=new Date(Date.now()-(add.length>5?365*864e5:0)).toISOString();
+  add.forEach(c=>extra.push({id:c.id,name:c.name,at}));
+  saveExtra();renderExtra();$('#xta').value='';
+  toast(`${add.length}件追加`+(skipped?` ／ ${skipped}件はAPI取得済み`:'')+(miss?` ／ ${miss}件は見つかりません`:'')+'。↻で一覧を更新してください');
+ }catch(e){toast('追加に失敗: '+e.message)}
+ finally{$('#xad').disabled=false}
+}
+$('#xb').onclick=()=>{$('#st').close();renderExtra();$('#xd').showModal()};
+$('#xad').onclick=addExtra;
+$('#xcx').onclick=()=>$('#xd').close();
+async function zipCsv(file){
+ if(typeof DecompressionStream==='undefined')throw new Error('このブラウザはZIPの展開に未対応です。CSVを取り出して読み込んでください');
+ const sz=file.size,tl=Math.min(sz,66000);
+ const tail=new DataView(await file.slice(sz-tl).arrayBuffer());
+ let e=-1;for(let i=tl-22;i>=0;i--){if(tail.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error('ZIPとして読み込めません');
+ const total=tail.getUint16(e+10,true),cdSize=tail.getUint32(e+12,true),cdOff=tail.getUint32(e+16,true);
+ if(total===0xFFFF||cdOff===0xFFFFFFFF)throw new Error('4GBを超えるZIPは未対応です。「登録チャンネル」だけを選んで出力し直してください');
+ const cd=new DataView(await file.slice(cdOff,cdOff+cdSize).arrayBuffer());
+ const dec=new TextDecoder(),ents=[];let p=0;
+ for(let i=0;i<total;i++){
+  if(cd.getUint32(p,true)!==0x02014b50)break;
+  const nl=cd.getUint16(p+28,true),xl=cd.getUint16(p+30,true),cl=cd.getUint16(p+32,true);
+  ents.push({name:dec.decode(new Uint8Array(cd.buffer,p+46,nl)),method:cd.getUint16(p+10,true),csz:cd.getUint32(p+20,true),lo:cd.getUint32(p+42,true)});
+  p+=46+nl+xl+cl;
+ }
+ let c=ents.filter(x=>/\.csv$/i.test(x.name));
+ const pri=c.filter(x=>/subscriptions|登録チャンネル/i.test(x.name));
+ if(pri.length)c=pri;
+ if(!c.length)throw new Error('ZIPの中にCSVが見つかりません');
+ let out='';
+ for(const x of c){
+  const lh=new DataView(await file.slice(x.lo,x.lo+30).arrayBuffer());
+  const st=x.lo+30+lh.getUint16(26,true)+lh.getUint16(28,true);
+  const buf=await file.slice(st,st+x.csz).arrayBuffer();
+  let bytes;
+  if(x.method===0)bytes=new Uint8Array(buf);
+  else if(x.method===8)bytes=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  else continue;
+  out+=dec.decode(bytes)+'\n';
+ }
+ return out;
+}
+$('#xfl').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  const t=(/\.zip$/i.test(f.name)||/zip/.test(f.type))?await zipCsv(f):await f.text();
+  $('#xta').value=t;
+  const n=new Set(t.match(/UC[\w-]{22}/g)||[]).size;
+  toast(n?`${n}件のチャンネルを読み込みました。「追加」を押してください`:'チャンネルIDが見つかりませんでした');
+ }catch(err){toast('読み込みに失敗: '+err.message)}
+ e.target.value='';
+};
+$('#xls').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const x=extra.splice(+b.dataset.i,1)[0];saveExtra();
+ try{localStorage.setItem('mv_subs',JSON.stringify(JSON.parse(localStorage.getItem('mv_subs')||'[]').filter(y=>y.id!==x.id)))}catch{}
+ renderExtra();
+};
+
 
 
 async function refresh(quiet){
@@ -686,13 +802,15 @@ async function refresh(quiet){
   }else{
    await Promise.all(['alphabetical','relevance','unread'].map(o=>getSubs(o).catch(e=>{sd[o]={got:0,total:null,err:e.message}})));
   }
+  if(!quiet)apiIds=new Set(mp.keys());   // APIが返した登録チャンネル（手動追加の重複判定に使う）
+  extra.forEach(x=>{if(!mp.has(x.id))mp.set(x.id,{id:x.id,at:x.at,name:x.name})});
   const subs=[...mp.values()];
   if(!subs.length&&sd.alphabetical&&sd.alphabetical.err)throw new Error(sd.alphabetical.err);
   try{localStorage.setItem('mv_subs',JSON.stringify(subs))}catch{}
   subs.sort((a,b)=>a.at<b.at?1:-1);   // 新しく登録したチャンネルを最優先で取得
   const fresh=new Set(subs.filter(x=>Date.now()-new Date(x.at)<14*864e5).map(x=>x.id));
   const cn={};subs.forEach(x=>{cn[x.id]=x.name});subsAll=subs;
-  diag={t:Date.now(),subs:subs.length,fresh:subs.filter(x=>fresh.has(x.id)).map(x=>x.name),n404:0,nf:[],pe:'',search:[],live:0,watch:0,sd};
+  diag={t:Date.now(),subs:subs.length,fresh:subs.filter(x=>fresh.has(x.id)).map(x=>x.name),n404:0,nf:[],pe:'',search:[],live:0,watch:0,sd,man:extra.length};
 
   /* ライブ検出用に各チャンネルの直近10本を見る（新着一覧に使うのは先頭3本だけ）。取得数を増やしてもAPI消費は同じ */
   const ids=new Set(),newIds=new Set();let k=0,lastErr=null,fails=0;
