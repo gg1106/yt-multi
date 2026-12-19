@@ -274,7 +274,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.15';
+const MAXCH=1000,VER='Ver1.16';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -597,7 +597,38 @@ function toItem(v,fresh){
  const du=dur(v.contentDetails&&v.contentDetails.duration);
  /* ショート判定: 60秒以下、または3分以下で #shorts 付き（APIにショートのフラグは無いため） */
  const sh=du>0&&(du<=60||(du<=180&&/#shorts?\b/i.test(sn.title+' '+(sn.description||''))));
- return {id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:!!fresh&&fresh.has(sn.channelId)};
+ return {id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:!!fresh&&fresh.has(sn.channelId),d:du,ci:sn.channelId};
+}
+/* ショート判定: 3分以内の動画だけ、チャンネルの「ショート専用一覧」(UUSH…)に載っているかで確定する。
+   確定結果は端末に保存して再照会しない。専用一覧が使えない・空のときは従来の簡易判定のまま */
+async function shortsPass(list){
+ let sc={};try{sc=JSON.parse(localStorage.getItem('mv_shorts')||'{}')}catch{}
+ const need=new Map();
+ for(const v of list){
+  if(v.live!=='none'||!v.d||v.d>180)continue;
+  if(sc[v.id]===1){v.sh=true;continue}
+  if(sc[v.id]===0){v.sh=false;continue}
+  if(!need.has(v.ci))need.set(v.ci,[]);
+  need.get(v.ci).push(v);
+ }
+ const st={q:need.size,hit:0,err:0,nf:0,empty:0},chs=[...need.keys()];let k=0;
+ await Promise.all(Array.from({length:6},async()=>{
+  while(k<chs.length){
+   const c=chs[k++],vs=need.get(c);
+   try{
+    const d=await api('playlistItems',{part:'contentDetails',playlistId:'UUSH'+c.slice(2),maxResults:50});
+    const S=new Set(d.items.map(x=>x.contentDetails.videoId));
+    if(!S.size){st.empty++;continue}
+    vs.forEach(v=>{
+     if(S.has(v.id)){sc[v.id]=1;v.sh=true;st.hit++}
+     else if(Date.now()-new Date(v.at)>216e5){sc[v.id]=0;v.sh=false}   // 反映遅れを考慮し、投稿6時間以内は確定しない
+    });
+   }catch(e){if(e.status===404)st.nf++;else st.err++}
+  }
+ }));
+ if(diag)diag.sh=st;
+ const ks=Object.keys(sc);if(ks.length>4000)sc=Object.fromEntries(ks.slice(-3000).map(x=>[x,sc[x]]));
+ try{localStorage.setItem('mv_shorts',JSON.stringify(sc))}catch{}
 }
 /* ライブ専用の軽量チェック（約2分ごと）: 配信予定→ライブ中、ライブ→終了の変化だけを追う。消費は1〜数単位 */
 async function liveCheck(){
@@ -637,6 +668,7 @@ function dgText(){
   '直近14日の登録: '+diag.fresh.length+'件 '+diag.fresh.slice(0,5).join('、'),
   '動画なし(404): '+diag.n404+'件 '+diag.nf.slice(0,5).join('、'),
   '取得エラー: '+(diag.pe||'なし'),
+  'ショート判定(専用一覧): '+(diag.sh?'照会'+diag.sh.q+'ch / 確定'+diag.sh.hit+'本 / 一覧なし(404)'+diag.sh.nf+'ch / 空'+diag.sh.empty+'ch / エラー'+diag.sh.err+'ch':'未実行'),
   'ライブ検索: '+(diag.search.map(x=>x.n+(x.err?' ×'+x.err:' → '+x.k+'件')).join('、')||'未実行（手動更新時のみ）'),
   'ライブ中: '+diag.live+'件 / 追跡中: '+diag.watch+'件'
  ].join('\n');
@@ -653,13 +685,19 @@ async function dgFind(){
  out.textContent='調査中…';let t='';
  for(const c of m){
   t+='■ '+c.name+'\n  登録日: '+c.at+'\n';
+  const shs=new Set();
+  try{
+   const d=await api('playlistItems',{part:'contentDetails',playlistId:'UUSH'+c.id.slice(2),maxResults:50});
+   d.items.forEach(x=>shs.add(x.contentDetails.videoId));
+   t+='  ショート専用一覧: '+shs.size+'本\n';
+  }catch(e){t+='  ショート専用一覧: '+(e.status===404?'なし（404）':'エラー '+e.message)+'\n'}
   try{
    const d=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+c.id.slice(2),maxResults:10});
    const ids=d.items.map(x=>x.contentDetails.videoId);
    t+='  アップロード一覧: '+ids.length+'本\n';
    if(ids.length){
     const v=await api('videos',{part:'snippet',id:ids.join(','),fields:LITE});
-    v.items.forEach(x=>{t+='   - ['+x.snippet.liveBroadcastContent+'] '+x.snippet.title.slice(0,36)+'\n'});
+    v.items.forEach(x=>{t+='   - ['+x.snippet.liveBroadcastContent+']'+(shs.has(x.id)?'[ショート] ':' ')+x.snippet.title.slice(0,36)+'\n'});
    }
   }catch(e){t+='  アップロード一覧エラー: '+(e.status||'')+' '+e.message+'\n'}
   if($('#dgs').checked){
@@ -850,6 +888,7 @@ async function refresh(quiet){
   };
   await getV(arr.filter(v=>newIds.has(v)),'snippet,contentDetails',FULL);
   await getV(arr.filter(v=>!newIds.has(v)),'snippet',LITE);
+  await shortsPass(all);
 
   const prevLive=new Set(items.live.map(v=>v.id));
   items.live=all.filter(v=>v.live==='live');
