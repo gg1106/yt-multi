@@ -48,7 +48,7 @@
 <style>
 :root{--bg:#000;--sf:#111214;--ln:#26282c;--tx:#eceef1;--mu:#8b9099;--ac:#6cc3ff;--lv:#ff4b4b;--bar:calc(56px + env(safe-area-inset-bottom,0px));--cb:0px;--cr:0px}
 body.chat{--cb:36%}
-@media (orientation:landscape){body.chat{--cb:0px;--cr:max(240px,34%)}}
+@media (orientation:landscape){body.chat{--cb:0px;--cr:max(240px,34vw)}}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--bg);color:var(--tx);font:14px/1.4 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -67,6 +67,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
  #stage.l3{grid-template:1fr/1fr 1fr 1fr}
  #stage.lm{grid-template:1fr 1fr 1fr/3fr 1fr}
  #stage.lm .slot[data-pos="0"]{grid-column:1;grid-row:1/-1}
+ /* チャットON: 小窓3つは下の1行（16:9＋操作バー30pxがちょうど収まる高さ、最大でも画面の42%） */
+ body.chat #stage.lm{grid-template:minmax(0,1fr) min(calc((100vw - var(--cr) - 4px)/3*.5625 + 30px),42%)/1fr 1fr 1fr}
+ body.chat #stage.lm .slot[data-pos="0"]{grid-column:1/-1;grid-row:auto}
 }
 .slot{position:relative;min-width:0;min-height:0;background:#0b0b0c;overflow:hidden}
 .slot.off{display:none}
@@ -147,7 +150,7 @@ dialog a{color:var(--ac)}
 /* チャットパネル */
 #chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
-@media (orientation:landscape){#chat{left:auto;top:env(safe-area-inset-top,0);height:auto;width:max(240px,34%);border-top:0;border-left:1px solid var(--ln)}}
+@media (orientation:landscape){#chat{left:auto;top:env(safe-area-inset-top,0);height:auto;width:max(240px,34vw);border-top:0;border-left:1px solid var(--ln)}}
 #chd{display:flex;align-items:center;height:38px;flex:none;border-bottom:1px solid var(--ln)}
 #ctabs{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;padding:0 8px;scrollbar-width:none}
 #ctabs::-webkit-scrollbar{display:none}
@@ -275,7 +278,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.17';
+const MAXCH=1000,VER='Ver1.18';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
