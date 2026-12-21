@@ -98,6 +98,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 #bar .tb{flex-direction:column;gap:0;height:48px;padding:0 7px}
 .tb span{font-size:17px;line-height:1.15}
 .tb small{font-size:10px;line-height:1.1;white-space:nowrap}
+.qlow{color:#f2c48a!important}
+.qout{color:var(--lv)!important;font-weight:700}
 #bar button.on{color:var(--ac);background:#15222d}
 #bar svg{width:26px;height:19px;fill:none;stroke:currentColor;stroke-width:1.3}
 #bar #lb{color:var(--tx);background:#1c1e22}
@@ -220,11 +222,14 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <div id="lays"></div>
  <button id="cb" class="tb" title="チャット ON/OFF"><span>💬</span><small>チャットOFF</small></button>
  <button id="lb" class="tb"><span>▤</span><small>一覧</small></button>
- <button id="sb" title="設定">⚙</button>
+ <button id="sb" class="tb" title="設定・API使用量"><span>⚙</span><small id="qt">残--</small></button>
 </nav>
 
 <dialog id="st">
  <h2 style="font-size:16px">設定</h2>
+ <p id="qtx" style="white-space:pre-wrap;line-height:1.6;color:var(--tx)"></p>
+ <label for="ql">1日のAPI無料枠（単位）。通常は10000</label>
+ <input id="ql" type="number" inputmode="numeric" min="1000" step="1000">
  <label for="cid">OAuth Client ID（ウェブアプリケーション）</label>
  <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
  <label for="key">API Key（YouTube Data API v3）</label>
@@ -278,7 +283,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.18';
+const MAXCH=1000,VER='Ver1.19';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -583,12 +588,45 @@ document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();else tick();
 });
 
+/* ---------- API使用量（推定）: この端末で呼んだ分を公開されている消費量で数える ---------- */
+const QK='mv_quota',QN={subs:'登録チャンネル取得',up:'アップロード一覧',vid:'動画情報',search:'ライブ検索',chat:'チャット投稿',etc:'その他'};
+const qDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function qGet(){
+ let q=null;try{q=JSON.parse(localStorage.getItem(QK)||'null')}catch{}
+ if(!q||q.day!==qDay())q={day:qDay(),used:0,by:{}};
+ return q;
+}
+const qLim=()=>Number(cfg.qlim)>0?Number(cfg.qlim):10000;
+const qSave=q=>{try{localStorage.setItem(QK,JSON.stringify(q))}catch{}};
+function qAdd(path,body){
+ const q=qGet();
+ const k=path==='search'?'search':path==='liveChat/messages'?'chat':(path==='subscriptions'||path==='channels')?'subs':path==='playlistItems'?'up':path==='videos'?'vid':'etc';
+ const u=k==='search'?100:k==='chat'?(body?50:5):1;
+ q.used+=u;q.by[k]=(q.by[k]||0)+u;
+ qSave(q);qShow();
+}
+function qFull(){const q=qGet();q.used=Math.max(q.used,qLim());q.full=1;qSave(q);qShow()}   // 上限エラーを受けたら残量0にする
+const qK=n=>n>=1000?(n/1000).toFixed(1)+'k':String(n);
+function qShow(){
+ const q=qGet(),rem=Math.max(0,qLim()-q.used),el=$('#qt');
+ if(!el)return;
+ el.textContent='残'+qK(rem);
+ el.classList.toggle('qlow',rem>0&&rem<qLim()*.2);
+ el.classList.toggle('qout',rem===0);
+}
+function qText(){
+ const q=qGet(),lim=qLim();
+ const rows=Object.entries(q.by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'  '+(QN[k]||k)+': '+v).join('\n');
+ return '今日のAPI使用量（推定）: '+q.used+' / '+lim+' 単位'+(q.full?'（上限に到達）':'')+'\n残り: '+Math.max(0,lim-q.used)+' 単位\n'+(rows||'  まだ使っていません')+'\nリセット: 太平洋時間の0時（日本時間の16〜17時ごろ）\n※この端末で使った分だけの推定です';
+}
+setInterval(qShow,60000);
 async function api(path,q,body){
  const u=new URL('https://www.googleapis.com/youtube/v3/'+path);
  for(const k in q)u.searchParams.set(k,q[k]);
  if(cfg.key)u.searchParams.set('key',cfg.key);
  const r=await fetch(u,body?{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}:{headers:{Authorization:'Bearer '+token}});
- if(!r.ok){const e=await r.json().catch(()=>({}));const er=new Error(e.error?.message||('HTTP '+r.status));er.status=r.status;throw er}
+ qAdd(path,body);
+ if(!r.ok){const e=await r.json().catch(()=>({}));if(/quota/i.test((e.error&&e.error.message)||''))qFull();const er=new Error(e.error?.message||('HTTP '+r.status));er.status=r.status;throw er}
  return r.json();
 }
 
@@ -933,16 +971,16 @@ setInterval(tick,30000);
 
 /* ---------- 設定 ---------- */
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#qtx').textContent=qText();$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  $('#st').showModal();
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
- $('#st').close();toast('設定を保存しました');
+ $('#st').close();qShow();toast('設定を保存しました');
 };
 $('#lo').onclick=()=>{
  if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
@@ -952,7 +990,7 @@ $('#lo').onclick=()=>{
 };
 
 /* ---------- 初期化 ---------- */
-paint();render();openDr(true);
+paint();render();openDr(true);qShow();
 /* 起動時の最優先チェック: localStorageのトークンが有効なら即ログイン済みにして一覧取得 */
 function boot(){
  if(readTok()){
