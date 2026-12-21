@@ -253,6 +253,10 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nsl"> ショート専用一覧がないチャンネルの動画は非ショートとみなす</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nnf"> 新しく始まったライブ配信を左上に通知する</label>
+ <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="nsnd"> 通知音（ポーン）を鳴らす</label>
+ <label for="nvol">通知音の大きさ</label>
+ <select id="nvol"><option value="s">小</option><option value="m">中</option><option value="l">大</option></select>
+ <button id="nplay" style="margin-top:8px;width:100%;padding:10px;border-radius:10px;background:#1c1e22">試し鳴らし</button>
  <label for="amode">自動更新の範囲</label>
  <select id="amode"><option value="full">一覧すべて（標準）</option><option value="live">ライブ配信のみ（API節約）</option></select>
  <p id="amh" style="white-space:pre-wrap"></p>
@@ -304,7 +308,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.24';
+const MAXCH=1000,VER='Ver1.25';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -766,6 +770,28 @@ async function shortsPass(list){
 }
 /* 自動更新で新しく始まったライブ配信を、左上にカードで通知（タップでその配信を枠にセット）。
    カードは5秒で消え、同時表示は2枚まで。3件目以降は待機して、消えたあとに順番に表示する */
+/* 通知音: 柔らかい「ポーン」（正弦波＋倍音をゆっくり減衰）。音声ファイルは使わず、その場で合成する */
+let ac=null;
+function audioCtx(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C()}return ac}
+['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,()=>{const a=audioCtx();if(a&&a.state==='suspended')a.resume()},{passive:true}));   // 最初の操作で音を有効化
+function pon(force,vol){
+ if(!force&&cfg.nsnd===false)return;
+ const a=audioCtx();if(!a)return;
+ const go=()=>{
+  const v=({s:.08,m:.16,l:.3})[vol||cfg.nvol||'m']||.16,t=a.currentTime;
+  const g=a.createGain();g.connect(a.destination);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(v,t+.015);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);
+  [[659.25,1],[1318.5,.2]].forEach(([f,k])=>{
+   const o=a.createOscillator(),og=a.createGain();
+   o.type='sine';o.frequency.value=f;og.gain.value=k;
+   o.connect(og);og.connect(g);o.start(t);o.stop(t+1.15);
+  });
+ };
+ if(a.state==='suspended')a.resume().then(go).catch(()=>{});else go();
+}
+$('#nplay').onclick=()=>pon(true,$('#nvol').value);
 const nq=[],nIds=new Set();
 function notifyLive(list){
  if(cfg.notif===false)return;
@@ -780,6 +806,7 @@ function nShow(){
  while(box.children.length<2&&nq.length){
   const v=nq.shift();
   if(slots.some(s=>s.vid===v.id)){nIds.delete(v.id);continue}   // 待機中に自分で開いたものは飛ばす
+  pon();
   const d=document.createElement('div');d.className='nc';
   d.innerHTML=`<img src="${esc(v.img||'')}" alt=""><div class="nt"><div class="n1"><b>LIVE開始</b>${esc(v.c||'')}</div><div class="n2">${esc(v.t||'')}</div></div><button class="nx" title="閉じる">✕</button>`;
   let gone=false,tm=null;
@@ -1126,14 +1153,14 @@ function amHint(){
  return '目安（1回あたり）: すべて 約'+Math.round(n*1.3+10)+'単位 ／ ライブのみ 約'+Math.round(l*1.3+3)+'単位（ライブ配信の実績があるチャンネル '+l+'ch）\n※「ライブのみ」でも、ライブ中・配信予定の確認は約2分ごとに少ない消費で続きます。新着動画の一覧は自動では更新されないので、↻で更新してください。';
 }
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#nsnd').checked=cfg.nsnd!==false;$('#nvol').value=cfg.nvol||'m';$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,nsnd:$('#nsnd').checked,nvol:$('#nvol').value,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
  $('#st').close();qShow();toast(cfg.csec&&!localStorage.getItem(K_RT)?'保存しました。ログアウト→ログインで自動ログインが有効になります':'設定を保存しました');
 };
