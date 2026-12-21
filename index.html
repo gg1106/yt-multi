@@ -144,6 +144,7 @@ body[data-auth="0"] #fl{display:none!important}
 #dgo{margin-top:12px;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--tx);background:#000;border:1px solid var(--ln);border-radius:8px;padding:10px}
 
 dialog a{color:var(--ac)}
+#csec{-webkit-text-security:disc;text-security:disc}
 dialog h2:focus{outline:none}
 .xr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
 .xr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -244,11 +245,11 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <label for="ql">1日のAPI無料枠（単位）。通常は10000</label>
  <input id="ql" type="number" inputmode="numeric" min="1000" step="1000">
  <label for="cid">OAuth Client ID（ウェブアプリケーション）</label>
- <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
+ <input id="cid" autocomplete="off" data-lpignore="true" data-1p-ignore="true" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
  <label for="key">API Key（YouTube Data API v3）</label>
- <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+ <input id="key" autocomplete="off" data-lpignore="true" data-1p-ignore="true" autocapitalize="off" spellcheck="false" placeholder="AIza...">
  <label for="csec">Client Secret（任意・入れると自動ログインを維持）</label>
- <input id="csec" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="GOCSPX-...">
+ <input id="csec" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" autocapitalize="off" spellcheck="false" placeholder="GOCSPX-...">
  <p>承認済みのリダイレクトURI（Client Secretを使うとき必要）：<br><b id="ruri"></b></p>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nsl"> ショート専用一覧がないチャンネルの動画は非ショートとみなす</label>
@@ -308,7 +309,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.25';
+const MAXCH=1000,VER='Ver1.26';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
