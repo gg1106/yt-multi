@@ -32,7 +32,7 @@
  const fi=document.createElement('link');fi.rel='icon';fi.type='image/png';fi.href=i192;document.head.append(fi);
  const mf={
   name:'マルチビュー',short_name:'マルチビュー',
-  start_url:location.href.split('#')[0],
+  start_url:location.origin+location.pathname,
   display:'standalone',display_override:['standalone'],
   orientation:'any',background_color:'#000000',theme_color:'#000000',
   icons:[
@@ -247,6 +247,9 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx.apps.googleusercontent.com">
  <label for="key">API Key（YouTube Data API v3）</label>
  <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+ <label for="csec">Client Secret（任意・入れると自動ログインを維持）</label>
+ <input id="csec" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="GOCSPX-...">
+ <p>承認済みのリダイレクトURI（Client Secretを使うとき必要）：<br><b id="ruri"></b></p>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nsl"> ショート専用一覧がないチャンネルの動画は非ショートとみなす</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nnf"> 新しく始まったライブ配信を左上に通知する</label>
@@ -301,7 +304,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.23';
+const MAXCH=1000,VER='Ver1.24';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -571,7 +574,11 @@ function saveTok(t,sec){
 }
 function dropTok(){token=null;exp=0;localStorage.removeItem(K_TOK);localStorage.removeItem(K_EXP);clearTimeout(tmr)}
 function watch(){clearTimeout(tmr);tmr=setTimeout(expired,Math.max(1000,exp-SKEW-Date.now()))}
-function expired(){dropTok();setAuth(hasList()?2:0)}
+async function expired(){
+ dropTok();
+ if(await renew())return;   // リフレッシュトークンがあれば、ユーザー操作なしで再取得
+ setAuth(hasList()?2:0);
+}
 function setAuth(n){
  document.body.dataset.auth=String(n);
  const was=!!localStorage.getItem(WAS);
@@ -583,7 +590,7 @@ function initTc(){
  if(!window.google?.accounts||!cfg.cid)return false;
  tc=google.accounts.oauth2.initTokenClient({
   client_id:cfg.cid,
-  scope:'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl',
+  scope:SCOPES,
   callback:r=>{
    if(r.error||!r.access_token){toast('ログインに失敗しました: '+(r.error||''));return}
    saveTok(r.access_token,r.expires_in);
@@ -596,6 +603,7 @@ function initTc(){
 /* ログイン画面を開くのは、ユーザーがボタンを押したときだけ */
 function login(){
  if(!cfg.cid){toast('先にClient IDを設定してください');openSettings();return}
+ if(cfg.csec){startCodeFlow();return}   // 長期ログイン方式
  if(!initTc()){toast('Google認証を読み込み中です。もう一度タップしてください');return}
  tc.requestAccessToken({prompt:''});
 }
@@ -605,6 +613,60 @@ $('#gs').onclick=openSettings;
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible'&&document.body.dataset.auth==='1'&&!hasValid())expired();else tick();
 });
+
+/* ---------- 長期ログイン（認可コード＋リフレッシュトークン） ----------
+   Client Secretが設定されているときだけ使う。リフレッシュトークンを端末に保存し、
+   アクセストークン（約1時間）が切れるたびに、ユーザー操作なしで裏側で再取得する */
+const SCOPES='https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl';
+const K_RT='mv_rt';
+const hasRT=()=>!!(cfg.csec&&cfg.cid&&localStorage.getItem(K_RT));
+const redirectUri=()=>location.origin+location.pathname;
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rnd=n=>b64u(crypto.getRandomValues(new Uint8Array(n)));
+async function startCodeFlow(){
+ const v=rnd(48),st=rnd(16);
+ const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+ localStorage.setItem('mv_pkce',JSON.stringify({v,st}));
+ const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
+ const p={client_id:cfg.cid,redirect_uri:redirectUri(),response_type:'code',scope:SCOPES,access_type:'offline',prompt:'consent',state:st,code_challenge:ch,code_challenge_method:'S256'};
+ for(const k in p)u.searchParams.set(k,p[k]);
+ location.href=u.toString();
+}
+async function tokenPost(params){
+ const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok){const e=new Error(d.error_description||d.error||('HTTP '+r.status));e.code=d.error;throw e}
+ return d;
+}
+/* Googleのログイン画面から戻ってきたとき（?code=...）にトークンへ交換する */
+async function handleRedirect(){
+ const q=new URLSearchParams(location.search);
+ if(!q.get('code')&&!q.get('error'))return false;
+ const code=q.get('code'),st=q.get('state'),err=q.get('error');
+ try{history.replaceState(null,'',location.pathname+location.hash)}catch{}
+ let pk=null;try{pk=JSON.parse(localStorage.getItem('mv_pkce')||'null')}catch{}
+ localStorage.removeItem('mv_pkce');
+ if(err){toast('ログインを中断しました: '+err);return false}
+ if(!pk||pk.st!==st){toast('ログインの状態が一致しません。もう一度ログインしてください');return false}
+ try{
+  const d=await tokenPost({code,client_id:cfg.cid,client_secret:cfg.csec,redirect_uri:redirectUri(),grant_type:'authorization_code',code_verifier:pk.v});
+  if(d.refresh_token)localStorage.setItem(K_RT,d.refresh_token);
+  saveTok(d.access_token,d.expires_in);
+  return true;
+ }catch(e){toast('トークン取得に失敗: '+e.message+'（Client SecretとリダイレクトURIを確認）');return false}
+}
+/* リフレッシュトークンでアクセストークンを再取得（ポップアップ・操作は不要） */
+async function renew(){
+ const rt=localStorage.getItem(K_RT);
+ if(!rt||!cfg.cid||!cfg.csec)return false;
+ try{
+  const d=await tokenPost({client_id:cfg.cid,client_secret:cfg.csec,refresh_token:rt,grant_type:'refresh_token'});
+  saveTok(d.access_token,d.expires_in);setAuth(1);return true;
+ }catch(e){
+  if(e.code==='invalid_grant')localStorage.removeItem(K_RT);   // 失効・取り消し→再ログインが必要
+  return false;
+ }
+}
 
 /* ---------- API使用量（推定）: この端末で呼んだ分を公開されている消費量で数える ---------- */
 const QK='mv_quota',QN={subs:'登録チャンネル取得',up:'アップロード一覧',vid:'動画情報',search:'ライブ検索',chat:'チャット投稿',etc:'その他'};
@@ -950,7 +1012,7 @@ $('#xls').onclick=e=>{
 
 
 async function refresh(quiet){
- if(!hasValid())return login();
+ if(!hasValid()){if(!(hasRT()&&await renew()))return login()}
  if(busy)return;busy=true;lastRef=Date.now();if(!quiet)toast('取得中…');
  try{
   const mp=new Map(),sd={};
@@ -1064,19 +1126,20 @@ function amHint(){
  return '目安（1回あたり）: すべて 約'+Math.round(n*1.3+10)+'単位 ／ ライブのみ 約'+Math.round(l*1.3+3)+'単位（ライブ配信の実績があるチャンネル '+l+'ch）\n※「ライブのみ」でも、ライブ中・配信予定の確認は約2分ごとに少ない消費で続きます。新着動画の一覧は自動では更新されないので、↻で更新してください。';
 }
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText();$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
- $('#st').close();qShow();toast('設定を保存しました');
+ $('#st').close();qShow();toast(cfg.csec&&!localStorage.getItem(K_RT)?'保存しました。ログアウト→ログインで自動ログインが有効になります':'設定を保存しました');
 };
 $('#lo').onclick=()=>{
  if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
+ {const rt=localStorage.getItem(K_RT);if(rt)fetch('https://oauth2.googleapis.com/revoke',{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'token='+encodeURIComponent(rt)}).catch(()=>{});localStorage.removeItem(K_RT)}
  dropTok();localStorage.removeItem(WAS);localStorage.removeItem('mv_items');
   items={live:[],new:[]};setAuth(0);render();
  $('#st').close();toast('ログアウトしました');
@@ -1085,13 +1148,17 @@ $('#lo').onclick=()=>{
 /* ---------- 初期化 ---------- */
 paint();render();openDr(true);qShow();
 /* 起動時の最優先チェック: localStorageのトークンが有効なら即ログイン済みにして一覧取得 */
-function boot(){
- if(readTok()){
-  try{const c=JSON.parse(localStorage.getItem('mv_items')||'null');if(c&&c.live&&c.new){items=c;tab=items.live.length?'live':'new';render()}}catch{}
-  setAuth(1);watch();refresh();
- }else{
-  dropTok();setAuth(0);
+function showCache(){
+ try{const c=JSON.parse(localStorage.getItem('mv_items')||'null');if(c&&c.live&&c.new){items=c;tab=items.live.length?'live':'new';render()}}catch{}
+}
+async function boot(){
+ if(await handleRedirect()){showCache();setAuth(1);refresh();return}   // ログイン画面から戻った直後
+ if(readTok()){showCache();setAuth(1);watch();refresh();return}   // 有効なトークンが残っている
+ if(hasRT()){                                                       // 期限切れ→自動で再取得
+  toast('ログインを更新中…');
+  if(await renew()){showCache();refresh();return}
  }
+ dropTok();setAuth(0);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 </script>
