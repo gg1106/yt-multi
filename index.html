@@ -150,6 +150,18 @@ dialog h2:focus{outline:none}
 .xr button{padding:4px 10px;color:var(--mu)}
 #xls{max-height:26vh;overflow:auto;margin-top:10px}
 
+/* ライブ開始の通知（左上） */
+#nf{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 36px);z-index:35;display:flex;flex-direction:column;gap:6px;width:min(290px,66vw);pointer-events:none}
+.nc{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:6px;border-radius:12px;background:rgba(17,18,20,.95);border:1px solid var(--ln);box-shadow:0 4px 14px rgba(0,0,0,.55);animation:nin .25s ease;cursor:pointer}
+.nc img{width:64px;height:36px;border-radius:6px;object-fit:cover;background:#1a1b1e;flex:none}
+.nt{flex:1;min-width:0;line-height:1.35}
+.n1{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n1 b{color:#fff;background:var(--lv);border-radius:4px;padding:0 5px;margin-right:5px;font-size:11px}
+.n2{font-size:12px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx{flex:none;width:28px;height:28px;color:var(--mu)}
+@keyframes nin{from{opacity:0;transform:translateX(-12px)}}
+@media (prefers-reduced-motion:reduce){.nc{animation:none}}
+
 /* チャットパネル */
 #chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
@@ -237,6 +249,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <input id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nsl"> ショート専用一覧がないチャンネルの動画は非ショートとみなす</label>
+ <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="nnf"> 新しく始まったライブ配信を左上に通知する</label>
  <label for="amode">自動更新の範囲</label>
  <select id="amode"><option value="full">一覧すべて（標準）</option><option value="live">ライブ配信のみ（API節約）</option></select>
  <p id="amh" style="white-space:pre-wrap"></p>
@@ -274,6 +287,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <pre id="dgo"></pre>
  <div class="row"><button id="dgx">閉じる</button><button id="dgg" class="pri">調べる</button></div>
 </dialog>
+<div id="nf" aria-live="polite"></div>
 <div id="gh"></div>
 <div id="ts" role="status"></div>
 
@@ -287,7 +301,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.21';
+const MAXCH=1000,VER='Ver1.23';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -688,6 +702,31 @@ async function shortsPass(list){
  try{localStorage.setItem('mv_shorts',JSON.stringify(sc))}catch{}
  try{localStorage.setItem('mv_nsl',JSON.stringify(nsc))}catch{}
 }
+/* 自動更新で新しく始まったライブ配信を、左上にカードで通知（タップでその配信を枠にセット）。
+   カードは5秒で消え、同時表示は2枚まで。3件目以降は待機して、消えたあとに順番に表示する */
+const nq=[],nIds=new Set();
+function notifyLive(list){
+ if(cfg.notif===false)return;
+ list.forEach(v=>{
+  if(slots.some(s=>s.vid===v.id)||nIds.has(v.id))return;   // 再生中・通知済みは除く
+  nIds.add(v.id);nq.push(v);
+ });
+ nShow();
+}
+function nShow(){
+ const box=$('#nf');
+ while(box.children.length<2&&nq.length){
+  const v=nq.shift();
+  if(slots.some(s=>s.vid===v.id)){nIds.delete(v.id);continue}   // 待機中に自分で開いたものは飛ばす
+  const d=document.createElement('div');d.className='nc';
+  d.innerHTML=`<img src="${esc(v.img||'')}" alt=""><div class="nt"><div class="n1"><b>LIVE開始</b>${esc(v.c||'')}</div><div class="n2">${esc(v.t||'')}</div></div><button class="nx" title="閉じる">✕</button>`;
+  let gone=false,tm=null;
+  const close=()=>{if(gone)return;gone=true;clearTimeout(tm);d.remove();nIds.delete(v.id);nShow()};
+  d.onclick=e=>{if(!e.target.closest('.nx'))pick(v.id);close()};
+  tm=setTimeout(close,5000);
+  box.append(d);
+ }
+}
 /* 「ライブのみ」自動更新: ライブ配信の実績があるチャンネル（と登録14日以内のチャンネル）だけを調べて、ライブ中・配信予定を更新する */
 let lastScan=0;
 const hasLC=()=>{try{return JSON.parse(localStorage.getItem('mv_livech')||'[]').length>0}catch{return false}};
@@ -718,7 +757,7 @@ async function liveScan(){
   items.live=res.filter(v=>v.live==='live');
   items.watch=res.filter(v=>v.live!=='none').map(v=>v.id);
   const nw=items.live.filter(v=>!prev.has(v.id));
-  if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'));
+  if(nw.length)notifyLive(nw);
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
  }catch(e){if(e.status===401)expired()}
@@ -737,7 +776,7 @@ async function liveCheck(){
   items.live=res.filter(v=>v.live==='live');
   items.watch=res.filter(v=>v.live!=='none').map(v=>v.id);
   const nw=items.live.filter(v=>!prev.has(v.id));
-  if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'));
+  if(nw.length)notifyLive(nw);
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
  }catch(e){if(e.status===401)expired()}
@@ -993,7 +1032,7 @@ async function refresh(quiet){
   const nl=all.filter(v=>v.live==='none'&&newIds.has(v.id)).sort((a,b)=>a.at<b.at?1:-1);
   items.new=nl.slice(0,150).concat(nl.slice(150).filter(v=>v.nw));
   lastLive=Date.now();lastScan=Date.now();diag.live=items.live.length;diag.watch=items.watch.length;
-  if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)toast('LIVE開始: '+nw.slice(0,3).map(v=>v.c).join('、'))}
+  if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)notifyLive(nw)}
   if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
@@ -1025,14 +1064,14 @@ function amHint(){
  return '目安（1回あたり）: すべて 約'+Math.round(n*1.3+10)+'単位 ／ ライブのみ 約'+Math.round(l*1.3+3)+'単位（ライブ配信の実績があるチャンネル '+l+'ch）\n※「ライブのみ」でも、ライブ中・配信予定の確認は約2分ごとに少ない消費で続きます。新着動画の一覧は自動では更新されないので、↻で更新してください。';
 }
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText();$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText();$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
  $('#st').close();qShow();toast('設定を保存しました');
 };
