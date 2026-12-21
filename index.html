@@ -144,6 +144,7 @@ body[data-auth="0"] #fl{display:none!important}
 #dgo{margin-top:12px;max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--tx);background:#000;border:1px solid var(--ln);border-radius:8px;padding:10px}
 
 dialog a{color:var(--ac)}
+dialog h2:focus{outline:none}
 .xr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
 .xr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xr button{padding:4px 10px;color:var(--mu)}
@@ -226,7 +227,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </nav>
 
 <dialog id="st">
- <h2 style="font-size:16px">設定</h2>
+ <h2 style="font-size:16px" tabindex="-1" autofocus>設定</h2>
  <p id="qtx" style="white-space:pre-wrap;line-height:1.6;color:var(--tx)"></p>
  <label for="ql">1日のAPI無料枠（単位）。通常は10000</label>
  <input id="ql" type="number" inputmode="numeric" min="1000" step="1000">
@@ -253,7 +254,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </dialog>
 
 <dialog id="xd">
- <h2 style="font-size:16px">手動追加チャンネル</h2>
+ <h2 style="font-size:16px" tabindex="-1" autofocus>手動追加チャンネル</h2>
  <p>APIが返さない登録チャンネルを補います。1行に1つ、@ハンドル・チャンネルURL・チャンネルID（UC…）のどれでも貼り付けできます。</p>
  <p><a href="https://takeout.google.com/settings/takeout/custom/youtube" target="_blank" rel="noopener">Googleデータエクスポート（Takeout）を開く</a><br>「すべてのYouTubeデータが含まれます」→「登録チャンネル」だけを選んでエクスポートし、ダウンロードしたZIPかCSVを下で選びます。出力された件数が実際の登録数と合うか確認してください。</p>
  <textarea id="xta" rows="5" autocapitalize="off" spellcheck="false" placeholder="@example&#10;https://www.youtube.com/channel/UC..."></textarea>
@@ -263,7 +264,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <div class="row"><button id="xcx">閉じる</button><button id="xad" class="pri">追加</button></div>
 </dialog>
 <dialog id="dg">
- <h2 style="font-size:16px">診断</h2>
+ <h2 style="font-size:16px" tabindex="-1" autofocus>診断</h2>
  <label for="dgq">チャンネル名の一部（空欄なら前回の更新結果）</label>
  <input id="dgq" autocomplete="off" placeholder="例: ホロライブ">
  <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="dgs"> ライブ検索も行う（約100単位）</label>
@@ -283,7 +284,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.19';
+const MAXCH=1000,VER='Ver1.20';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -764,7 +765,7 @@ async function dgFind(){
  }
  out.textContent=t+'\n'+dgText();
 }
-$('#dgb').onclick=()=>{$('#st').close();$('#dgo').textContent=dgText();$('#dg').showModal()};
+$('#dgb').onclick=()=>{$('#st').close();$('#dgo').textContent=dgText();openDlg('#dg')};
 $('#dgg').onclick=dgFind;
 $('#dgx').onclick=()=>$('#dg').close();
 $('#dgq').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();dgFind()}});
@@ -814,7 +815,7 @@ async function addExtra(){
  }catch(e){toast('追加に失敗: '+e.message)}
  finally{$('#xad').disabled=false}
 }
-$('#xb').onclick=()=>{$('#st').close();renderExtra();$('#xd').showModal()};
+$('#xb').onclick=()=>{$('#st').close();renderExtra();openDlg('#xd')};
 $('#xad').onclick=addExtra;
 $('#xcx').onclick=()=>$('#xd').close();
 async function zipCsv(file){
@@ -970,9 +971,14 @@ function tick(){
 setInterval(tick,30000);
 
 /* ---------- 設定 ---------- */
+/* ダイアログを開くとき、入力欄にフォーカスが当たってキーボードが出ないようにする */
+function openDlg(sel){
+ const d=$(sel);d.showModal();
+ setTimeout(()=>{const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))a.blur()},0);
+}
 function openSettings(){
  $('#cid').value=cfg.cid||'';$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#qtx').textContent=qText();$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
- $('#st').showModal();
+ openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
