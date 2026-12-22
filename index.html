@@ -92,10 +92,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 
 /* 下部バー */
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--bar);padding:0 6px env(safe-area-inset-bottom,0);display:flex;align-items:center;justify-content:space-between;background:#0a0a0b;border-top:1px solid var(--ln);z-index:30}
-#lays{display:flex;gap:2px}
+#lays{display:flex;gap:2px;flex:1;min-width:0}
 #bar button{height:44px;min-width:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--mu)}
-#bar #lays button{min-width:38px;width:38px}
-#bar .tb{flex-direction:column;gap:0;height:48px;padding:0 7px}
+#bar #lays button{flex:1 1 28px;min-width:28px;max-width:40px;width:auto;padding:0}
+#bar .tb{flex-direction:column;gap:0;height:48px;padding:0 5px;flex:none}
 .tb span{font-size:17px;line-height:1.15}
 .tb small{font-size:10px;line-height:1.1;white-space:nowrap}
 .qlow{color:#f2c48a!important}
@@ -110,7 +110,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 @media (orientation:landscape){#dr{height:72%}}
 .hd{display:flex;align-items:center;gap:4px;padding:8px 8px 4px 12px}
 .tabs{display:flex;gap:6px;flex:1}
-.tabs button{padding:8px 14px;border-radius:20px;color:var(--mu);background:#1a1c20}
+.tabs button{padding:8px 11px;border-radius:20px;color:var(--mu);background:#1a1c20}
 .tabs button.on{background:var(--tx);color:#000;font-weight:600}
 .tabs b{font-weight:600;margin-left:2px}
 .tabs button[data-t=live] b{color:var(--lv)}
@@ -136,7 +136,8 @@ body[data-auth="2"] #rl{display:flex}
 .pri{background:var(--tx);color:#000;font-weight:700;padding:13px 22px;border-radius:26px}
 .sec{color:var(--ac);padding:8px}
 
-#fl{display:none;padding:0 14px;color:var(--mu);font-size:13px}
+#fl{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;padding:0 14px;color:var(--mu);font-size:13px}
+#fl select{background:#1a1c20;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:4px 6px;font:inherit;margin:3px 0}
 #fl label{display:flex;align-items:center;gap:8px;padding:6px 0}
 #fl input{width:18px;height:18px;accent-color:var(--ac)}
 body[data-auth="0"] #fl{display:none!important}
@@ -150,6 +151,15 @@ dialog h2:focus{outline:none}
 .xr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xr button{padding:4px 10px;color:var(--mu)}
 #xls{max-height:26vh;overflow:auto;margin-top:10px}
+
+.cd{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.cd img{pointer-events:none;-webkit-user-drag:none}
+.fv{position:absolute;left:4px;top:4px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;z-index:1}
+.fv.on{color:#ffd24d}
+.bd.v{right:auto;left:5px;background:rgba(0,0,0,.75);font-weight:500}
+.bd.u{background:#3a2d12;color:#f2c48a}
+#hl{max-height:20vh;overflow:auto}
+.n1 b.soon{background:#b9822a}
 
 /* ライブ開始の通知（左上） */
 #nf{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 36px);z-index:35;display:flex;flex-direction:column;gap:6px;width:min(290px,66vw);pointer-events:none}
@@ -204,12 +214,17 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
   <div class="tabs">
    <button data-t="live" class="on">ライブ中 <b id="nl">0</b></button>
    <button data-t="new">新着 <b id="nn">0</b></button>
+   <button data-t="up">予定 <b id="nu">0</b></button>
   </div>
   <button id="rf" title="更新">↻</button>
   <button id="cl" title="閉じる">▾</button>
  </div>
  <div id="rl"><span>ログインの有効期限が切れました</span><button id="rlb">Googleで再ログイン</button></div>
- <div id="fl"><label><input type="checkbox" id="nosh"> ショート動画を除外</label></div>
+ <div id="fl">
+  <label id="fn"><input type="checkbox" id="nosh"> ショート除外</label>
+  <select id="lsort" aria-label="並び順"><option value="vw">視聴者数順</option><option value="new">開始が新しい順</option><option value="def">標準</option></select>
+  <label><input type="checkbox" id="favonly"> ★のみ</label>
+ </div>
  <div id="gate">
   <p id="gp">登録チャンネルのライブ配信と新着動画を<br>ここに一覧表示します。</p>
   <button id="lg" class="pri">Googleアカウントでログイン</button>
@@ -235,6 +250,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 <nav id="bar">
  <div id="lays"></div>
  <button id="cb" class="tb" title="チャット ON/OFF"><span>💬</span><small>チャットOFF</small></button>
+ <button id="ab" class="tb" title="全窓の音声を一括ON/OFF"><span>🔊</span><small>全音ON</small></button>
  <button id="lb" class="tb"><span>▤</span><small>一覧</small></button>
  <button id="sb" class="tb" title="設定・API使用量"><span>⚙</span><small id="qt">残--</small></button>
 </nav>
@@ -258,6 +274,11 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <label for="nvol">通知音の大きさ</label>
  <select id="nvol"><option value="s">小</option><option value="m">中</option><option value="l">大</option></select>
  <button id="nplay" style="margin-top:8px;width:100%;padding:10px;border-radius:10px;background:#1c1e22">試し鳴らし</button>
+ <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="rst"> 起動時に前回の窓を復元する</label>
+ <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="afv"> ★お気に入りのライブ開始時、空き枠に自動再生（ミュート）</label>
+ <label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="qau"> API残量が2割を切ったら、自動更新を「ライブのみ」に切り替える</label>
+ <label>非表示チャンネル</label>
+ <div id="hl"></div>
  <label for="amode">自動更新の範囲</label>
  <select id="amode"><option value="full">一覧すべて（標準）</option><option value="live">ライブ配信のみ（API節約）</option></select>
  <p id="amh" style="white-space:pre-wrap"></p>
@@ -270,6 +291,13 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <button id="dgb" style="margin-top:14px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">診断（取得状況を確認）</button>
  <button id="xb" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;background:#1c1e22">手動追加チャンネル（APIが返さない登録分）</button>
  <p id="ver"></p>
+ <label>設定のバックアップ</label>
+ <div style="display:flex;gap:8px">
+  <button id="bke" style="flex:1;padding:10px;border-radius:10px;background:#1c1e22">書き出し</button>
+  <label for="bki" style="flex:1;margin:0;padding:10px;border-radius:10px;background:#1c1e22;text-align:center;color:var(--tx);cursor:pointer">読み込み</label>
+ </div>
+ <input id="bki" type="file" accept=".json" style="display:none">
+ <p>Client ID・Client Secret・API Key・お気に入り・非表示・手動追加チャンネルなどを書き出します。ファイルの取り扱いに注意してください（ログイン用のトークンは含みません）。</p>
  <div class="row">
   <button id="lo">ログアウト</button>
   <button id="cx">閉じる</button>
@@ -309,13 +337,16 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.26';
+const MAXCH=1000,VER='Ver1.27';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
 let sel=null,zoom=null,rr=0,drag=null;
 let chatOn=localStorage.getItem('mv_chat')==='1',chatSlot=null,chatId=null;
 let noSh=localStorage.getItem('mv_nosh')==='1';
+const jget=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v===null?d:v}catch{return d}};
+let fav=new Set(jget('mv_fav',[])),hidden=new Map(Object.entries(jget('mv_hide',{})));   // hidden: チャンネルID→名前
+let favOnly=localStorage.getItem('mv_favonly')==='1',lsort=localStorage.getItem('mv_lsort')||'vw',winReady=false,winCheck=false,qSaver=false;
 const ord=[0,1,2,3];            // ord[位置]=枠index（見た目の並び順）
 const posOf=i=>ord.indexOf(i);
 const slots=[];
@@ -331,7 +362,7 @@ for(let i=0;i<4;i++){
  <div class="bar" title="ドラッグして枠を入れ替え">
   <span class="sn"></span>
   <div class="bt">
-   <button data-a="f" title="この枠の音声ON/OFF">🔊</button>
+   <button data-a="f" title="タップ: 音声ON/OFF ／ 長押し: この枠だけ音を出す">🔊</button>
    <button data-a="s" title="この枠の動画を入れ替え">⇄</button>
    <button data-a="z" title="拡大">⤢</button>
    <button data-a="x" title="閉じる">✕</button>
@@ -339,10 +370,13 @@ for(let i=0;i<4;i++){
  </div>`;
  el.querySelector('.em').onclick=()=>{sel=i;paint();openDr(true)};
  const bar=el.querySelector('.bar');
- bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a)act(i,a)};
+ let lpf=null,lpSolo=false;
+ bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='f'&&lpSolo){lpSolo=false;return}if(a)act(i,a)};
+ bar.addEventListener('pointerdown',e=>{if(!e.target.closest('[data-a=f]'))return;lpSolo=false;clearTimeout(lpf);lpf=setTimeout(()=>{lpSolo=true;solo(i)},500)});
+ ['pointerup','pointercancel','pointerleave'].forEach(ev=>bar.addEventListener(ev,()=>clearTimeout(lpf)));
  bindDrag(bar,i);
  $('#stage').append(el);
- slots.push({el,p:null,vid:null,muted:false,ch:''});
+ slots.push({el,p:null,vid:null,muted:false,ch:'',wl:false});
 }
 
 /* 枠バーをドラッグして別の枠と入れ替え（タッチ対応・再生は止まらない） */
@@ -394,17 +428,18 @@ function applyAudio(){
   if(s.muted)p.mute();else{p.unMute();p.setVolume(100)}
  });
 }
-async function setVideo(i,id,ch){
- await ytP;
+async function setVideo(i,id,ch,wl,mut){
  const s=slots[i];
- try{s.p?.destroy()}catch{}
- s.p=null;s.muted=false;
- const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
- s.vid=id;s.ch=ch||'';s.el.classList.add('has');
+ s.vid=id;s.ch=ch||'';s.wl=!!wl;s.el.classList.add('has');   // 先に枠を確保（連続して呼ばれても同じ枠を取り合わない）
  if(chatSlot===null||chatSlot===i||!slots[chatSlot].vid)chatSlot=i;
+ await ytP;
+ if(s.vid!==id)return;   // 待っている間に閉じられた・差し替えられた
+ try{s.p?.destroy()}catch{}
+ s.p=null;s.muted=!!mut;
+ const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
  s.p=new YT.Player(pl.firstChild,{
   videoId:id,
-  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
+  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,mute:mut?1:0},
   events:{
    onReady:e=>{applyAudio();e.target.playVideo()},
    onAutoplayBlocked:()=>{s.muted=true;applyAudio();try{s.p.playVideo()}catch{}paint();toast('自動再生の制限でミュート開始しました。🔇をタップで音声ON')},
@@ -416,7 +451,7 @@ async function setVideo(i,id,ch){
 function closeSlot(i){
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;s.vid=null;s.muted=false;s.ch='';
+ s.p=null;s.vid=null;s.muted=false;s.ch='';s.wl=false;
  if(chatSlot===i)chatSlot=null;
  s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
  if(zoom===i)zoom=null;
@@ -435,8 +470,8 @@ function pick(id){
   if(t===undefined){t=vis[rr%n];rr++}
  }
  sel=null;
- const v=[...items.live,...items.new].find(x=>x.id===id);
- setVideo(t,id,v?v.c:'');
+ const v=[...items.live,...items.new,...(items.up||[])].find(x=>x.id===id);
+ setVideo(t,id,v?v.c:'',!!v&&v.live==='live');
  toast(`枠${posOf(t)+1}にセットしました`);
 }
 
@@ -475,7 +510,51 @@ function paint(){
  document.querySelectorAll('#lays button').forEach(b=>b.classList.toggle('on',b.dataset.l===layout));
  markOn();
  renderChat();
+ saveWin();updAudioBtn();
 }
+/* ---------- 窓の保存と復元 ---------- */
+function saveWin(){
+ if(!winReady)return;
+ try{localStorage.setItem('mv_win',JSON.stringify({ord:[...ord],s:slots.map(s=>({v:s.vid||null,c:s.ch||'',l:s.wl?1:0}))}))}catch{}
+}
+async function restoreWin(){
+ if(cfg.restore!==false){
+  const w=jget('mv_win',null);
+  if(w&&Array.isArray(w.ord)&&w.ord.length===4&&[0,1,2,3].every(x=>w.ord.includes(x)))w.ord.forEach((x,p)=>{ord[p]=x});
+  const ps=[];
+  if(w&&Array.isArray(w.s))w.s.slice(0,4).forEach((x,i)=>{if(x&&x.v)ps.push(setVideo(i,x.v,x.c,!!x.l,true))});
+  if(ps.length){winCheck=true;toast('前回の窓を復元しました（音はミュート）。下の🔊で音をONにできます');await Promise.all(ps)}
+ }
+ winReady=true;paint();
+}
+/* 復元した配信のうち、ライブだったものが終了していたら窓を閉じる（起動後の最初の更新で1回だけ確認） */
+async function verifyWin(){
+ const ids=slots.filter(s=>s.vid&&s.wl).map(s=>s.vid);
+ if(!ids.length||!hasValid())return;
+ try{
+  const d=await api('videos',{part:'snippet',id:ids.join(','),fields:LITE});
+  const st={};d.items.forEach(v=>{st[v.id]=v.snippet.liveBroadcastContent});
+  slots.forEach((s,i)=>{if(s.vid&&s.wl&&st[s.vid]!=='live'&&st[s.vid]!=='upcoming')closeSlot(i)});
+  paint();
+ }catch{}
+}
+function updAudioBtn(){
+ const vis=ord.slice(0,LAY[layout].n).filter(j=>slots[j].vid),anyOn=vis.some(j=>!slots[j].muted);
+ $('#ab span').textContent=anyOn?'🔇':'🔊';
+ $('#ab small').textContent=anyOn?'全消音':'全音ON';
+}
+function toggleAll(){
+ const vis=ord.slice(0,LAY[layout].n).filter(j=>slots[j].vid);
+ if(!vis.length)return;
+ const anyOn=vis.some(j=>!slots[j].muted);
+ vis.forEach(j=>{slots[j].muted=anyOn});applyAudio();paint();
+}
+function solo(i){
+ slots.forEach((s,j)=>{if(s.vid)s.muted=(j!==i)});applyAudio();paint();
+ toast('枠'+(posOf(i)+1)+'だけ音を出します');
+}
+$('#ab').onclick=toggleAll;
+
 function markOn(){
  document.querySelectorAll('.cd').forEach(c=>c.classList.toggle('on',slots.some(s=>s.vid===c.dataset.id)));
 }
@@ -536,22 +615,71 @@ $('#cl').onclick=()=>openDr(false);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
 $('#nosh').checked=noSh;
 $('#nosh').onchange=()=>{noSh=$('#nosh').checked;localStorage.setItem('mv_nosh',noSh?'1':'0');render()};
-$('#gr').onclick=e=>{const c=e.target.closest('.cd');if(c)pick(c.dataset.id)};
+$('#lsort').value=lsort;
+$('#lsort').onchange=()=>{lsort=$('#lsort').value;localStorage.setItem('mv_lsort',lsort);render()};
+$('#favonly').checked=favOnly;
+$('#favonly').onchange=()=>{favOnly=$('#favonly').checked;localStorage.setItem('mv_favonly',favOnly?'1':'0');render()};
+const saveHidden=()=>localStorage.setItem('mv_hide',JSON.stringify(Object.fromEntries(hidden)));
+function hideCh(ci,name){
+ if(!ci)return;
+ if(confirm((name||'このチャンネル')+' を一覧から非表示にしますか？\n（設定の「非表示チャンネル」で戻せます）')){hidden.set(ci,name||ci);saveHidden();render()}
+}
+let lpT=null,lpDone=false;
+$('#gr').addEventListener('pointerdown',e=>{
+ const c=e.target.closest('.cd');if(!c||e.target.closest('.fv'))return;
+ lpDone=false;clearTimeout(lpT);
+ lpT=setTimeout(()=>{lpDone=true;hideCh(c.dataset.ci,c.dataset.cn)},650);   // 長押しで非表示
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('#gr').addEventListener(ev,()=>clearTimeout(lpT)));
+$('#gr').addEventListener('contextmenu',e=>e.preventDefault());
+$('#gr').onclick=e=>{
+ if(lpDone){lpDone=false;return}
+ const f=e.target.closest('.fv');
+ if(f){const ci=f.dataset.ci;if(fav.has(ci))fav.delete(ci);else fav.add(ci);localStorage.setItem('mv_fav',JSON.stringify([...fav]));render();return}
+ const c=e.target.closest('.cd');if(c)pick(c.dataset.id);
+};
 
 function dur(iso){const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso||'');return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0}
+const fmtV=n=>n>=10000?(n/10000).toFixed(1)+'万人':n.toLocaleString('ja-JP')+'人';
+function ago(s){const m=(Date.now()-new Date(s))/6e4;if(m<60)return Math.max(1,m|0)+'分前';if(m<1440)return(m/60|0)+'時間前';return(m/1440|0)+'日前'}
+function fmtUp(st){
+ if(!st)return '';
+ const d=new Date(st),m=(d-Date.now())/6e4;
+ if(m<=0)return 'まもなく';
+ if(m<60)return 'あと'+Math.ceil(m)+'分';
+ const hm=d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+ return (d.toDateString()===new Date().toDateString()?'今日 ':(d.getMonth()+1)+'/'+d.getDate()+' ')+hm;
+}
+const okCh=v=>!hidden.has(v.ci)&&(!favOnly||fav.has(v.ci));
+function liveView(){
+ return items.live.filter(okCh).sort((a,b)=>(fav.has(b.ci)-fav.has(a.ci))||(lsort==='vw'?(b.vw||0)-(a.vw||0):lsort==='new'?(a.st<b.st?1:-1):0));
+}
+function upView(){
+ return (items.up||[]).filter(v=>okCh(v)&&v.st&&new Date(v.st)>Date.now()-36e5).sort((a,b)=>a.st<b.st?-1:1);
+}
 function newView(){
- const L=noSh?items.new.filter(v=>!v.sh):items.new;
+ const L=(noSh?items.new.filter(v=>!v.sh):items.new).filter(okCh);
  return L.slice(0,60).concat(L.slice(60).filter(v=>v.nw));
 }
-function ago(s){const m=(Date.now()-new Date(s))/6e4;if(m<60)return Math.max(1,m|0)+'分前';if(m<1440)return(m/60|0)+'時間前';return(m/1440|0)+'日前'}
+function cardHtml(v,kind){
+ const on=fav.has(v.ci);
+ const star=`<span class="fv${on?' on':''}" data-ci="${esc(v.ci||'')}" role="button" aria-label="お気に入り">${on?'★':'☆'}</span>`;
+ let badge,sub=esc(v.c);
+ if(kind==='live'){badge='<i class="bd">LIVE</i>'+(v.vw?`<i class="bd v">${fmtV(v.vw)}</i>`:'');if(v.st)sub+=' ・'+ago(v.st)+'から'}
+ else if(kind==='up')badge=`<i class="bd u">${fmtUp(v.st)}</i>`;
+ else badge=`<i class="bd t">${ago(v.at)}</i>`;
+ return `<button class="cd" data-id="${v.id}" data-ci="${esc(v.ci||'')}" data-cn="${esc(v.c)}"><div class="th"><img loading="lazy" src="${esc(v.img)}" alt="">${badge}${star}</div><div class="tt">${esc(v.t)}</div><div class="ch">${sub}</div></button>`;
+}
 function render(){
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
- $('#nl').textContent=items.live.length;$('#nn').textContent=newView().length;
- $('#fl').style.display=tab==='new'?'flex':'none';
- const L=tab==='live'?items.live:newView();
+ const LV=liveView(),UP=upView(),NV=newView();
+ $('#nl').textContent=LV.length;$('#nn').textContent=NV.length;$('#nu').textContent=UP.length;
+ $('#fl').style.display='flex';
+ $('#fn').style.display=tab==='new'?'flex':'none';
+ $('#lsort').style.display=tab==='live'?'':'none';
+ const L=tab==='live'?LV:tab==='up'?UP:NV;
  const st=$('#gr').scrollTop;
- $('#gr').innerHTML=L.length?L.map(v=>`<button class="cd" data-id="${v.id}"><div class="th"><img loading="lazy" src="${esc(v.img)}" alt="">${v.live==='live'?'<i class="bd">LIVE</i>':`<i class="bd t">${ago(v.at)}</i>`}</div><div class="tt">${esc(v.t)}</div><div class="ch">${esc(v.c)}</div></button>`).join('')
-  :`<p class="mt">${tab==='live'?'現在ライブ配信中のチャンネルはありません':'動画が見つかりません'}</p>`;
+ $('#gr').innerHTML=L.length?L.map(v=>cardHtml(v,tab)).join(''):`<p class="mt">${tab==='live'?'現在ライブ配信中のチャンネルはありません':tab==='up'?'配信予定はありません':'動画が見つかりません'}</p>`;
  markOn();
  $('#gr').scrollTop=st;
 }
@@ -694,6 +822,9 @@ function qFull(){const q=qGet();q.used=Math.max(q.used,qLim());q.full=1;qSave(q)
 const qK=n=>n>=1000?(n/1000).toFixed(1)+'k':String(n);
 function qShow(){
  const q=qGet(),rem=Math.max(0,qLim()-q.used),el=$('#qt');
+ const low=rem<qLim()*.2;
+ if(low&&!qSaver&&cfg.qauto!==false&&cfg.mode!=='live'){qSaver=true;toast('API残量が少ないため、自動更新を「ライブのみ」に切り替えました')}
+ else if(!low)qSaver=false;
  if(!el)return;
  el.textContent='残'+qK(rem);
  el.classList.toggle('qlow',rem>0&&rem<qLim()*.2);
@@ -717,14 +848,14 @@ async function api(path,q,body){
 
 /* ---------- 一覧取得（クォータ節約：search.listは使わない） ---------- */
 let busy=false,lastRef=0,lastLive=0,diag=null,subsAll=[],apiIds=new Set();const srch={};
-const LITE='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,thumbnails/medium/url),liveStreamingDetails(actualStartTime,scheduledStartTime))';
-const FULL='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,description,thumbnails/medium/url),contentDetails/duration,liveStreamingDetails(actualStartTime,scheduledStartTime))';
+const LITE='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,thumbnails/medium/url),liveStreamingDetails(actualStartTime,scheduledStartTime,concurrentViewers))';
+const FULL='items(id,snippet(title,channelTitle,channelId,publishedAt,liveBroadcastContent,description,thumbnails/medium/url),contentDetails/duration,liveStreamingDetails(actualStartTime,scheduledStartTime,concurrentViewers))';
 function toItem(v,fresh){
  const sn=v.snippet,t=sn.thumbnails||{},th=t.medium||t.high||t.default||{};
  const du=dur(v.contentDetails&&v.contentDetails.duration);
  /* ショート判定: 60秒以下、または3分以下で #shorts 付き（APIにショートのフラグは無いため） */
  const sh=du>0&&(du<=60||(du<=180&&/#shorts?\b/i.test(sn.title+' '+(sn.description||''))));
- return {id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:!!fresh&&fresh.has(sn.channelId),d:du,ci:sn.channelId,lv:v.liveStreamingDetails?1:0};
+ return {id:v.id,t:sn.title,c:sn.channelTitle,img:th.url||'',at:sn.publishedAt,live:sn.liveBroadcastContent,sh,nw:!!fresh&&fresh.has(sn.channelId),d:du,ci:sn.channelId,lv:v.liveStreamingDetails?1:0,vw:Number(v.liveStreamingDetails&&v.liveStreamingDetails.concurrentViewers)||0,st:(v.liveStreamingDetails&&(v.liveStreamingDetails.actualStartTime||v.liveStreamingDetails.scheduledStartTime))||''};
 }
 /* ショート判定: 3分以内の動画だけ、チャンネルの「ショート専用一覧」(UUSH…)に載っているかで確定する。
    確定結果は端末に保存して再照会しない。専用一覧が使えない・空のときは従来の簡易判定のまま */
@@ -779,7 +910,7 @@ function pon(force,vol){
  if(!force&&cfg.nsnd===false)return;
  const a=audioCtx();if(!a)return;
  const go=()=>{
-  const v=({s:.08,m:.16,l:.3})[vol||cfg.nvol||'m']||.16,t=a.currentTime;
+  const v=({s:.2,m:.45,l:.9})[vol||cfg.nvol||'m']||.45,t=a.currentTime;
   const g=a.createGain();g.connect(a.destination);
   g.gain.setValueAtTime(0.0001,t);
   g.gain.linearRampToValueAtTime(v,t+.015);
@@ -794,29 +925,60 @@ function pon(force,vol){
 }
 $('#nplay').onclick=()=>pon(true,$('#nvol').value);
 const nq=[],nIds=new Set();
-function notifyLive(list){
+function notifyLive(list,kind){
  if(cfg.notif===false)return;
  list.forEach(v=>{
-  if(slots.some(s=>s.vid===v.id)||nIds.has(v.id))return;   // 再生中・通知済みは除く
-  nIds.add(v.id);nq.push(v);
+  const key=(kind||'live')+':'+v.id;
+  if(slots.some(s=>s.vid===v.id)||nIds.has(key))return;   // 再生中・通知済みは除く
+  nIds.add(key);nq.push({v,k:kind||'live',key});
  });
  nShow();
 }
 function nShow(){
  const box=$('#nf');
  while(box.children.length<2&&nq.length){
-  const v=nq.shift();
-  if(slots.some(s=>s.vid===v.id)){nIds.delete(v.id);continue}   // 待機中に自分で開いたものは飛ばす
+  const {v,k,key}=nq.shift();
+  if(slots.some(s=>s.vid===v.id)){nIds.delete(key);continue}   // 待機中に自分で開いたものは飛ばす
   pon();
   const d=document.createElement('div');d.className='nc';
-  d.innerHTML=`<img src="${esc(v.img||'')}" alt=""><div class="nt"><div class="n1"><b>LIVE開始</b>${esc(v.c||'')}</div><div class="n2">${esc(v.t||'')}</div></div><button class="nx" title="閉じる">✕</button>`;
+  d.innerHTML=`<img src="${esc(v.img||'')}" alt=""><div class="nt"><div class="n1"><b class="${k==='soon'?'soon':''}">${k==='soon'?'まもなく':'LIVE開始'}</b>${esc(v.c||'')}</div><div class="n2">${esc(v.t||'')}</div></div><button class="nx" title="閉じる">✕</button>`;
   let gone=false,tm=null;
-  const close=()=>{if(gone)return;gone=true;clearTimeout(tm);d.remove();nIds.delete(v.id);nShow()};
+  const close=()=>{if(gone)return;gone=true;clearTimeout(tm);d.remove();nIds.delete(key);nShow()};
   d.onclick=e=>{if(!e.target.closest('.nx'))pick(v.id);close()};
   tm=setTimeout(close,5000);
   box.append(d);
  }
 }
+/* 新しく始まったライブ: 非表示を除き、★お気に入りは空き枠に自動再生（ミュート）、残りは通知 */
+function onNewLive(list){
+ list=list.filter(v=>!hidden.has(v.ci));
+ if(cfg.autoFav!==false){
+  const n=LAY[layout].n;
+  list=list.filter(v=>{
+   if(!fav.has(v.ci)||slots.some(s=>s.vid===v.id))return true;
+   const t=ord.slice(0,n).find(j=>!slots[j].vid);
+   if(t===undefined)return true;   // 空き枠がなければ通知にまわす
+   setVideo(t,v.id,v.c,true,true);
+   toast('★'+v.c+' を枠'+(posOf(t)+1)+'で自動再生（ミュート）');
+   return false;
+  });
+ }
+ notifyLive(list);
+}
+/* 配信予定の5分前通知（★がある場合は★のチャンネルだけ） */
+const upn=new Set(jget('mv_upn',[]));
+function soonCheck(){
+ if(cfg.notif===false||document.visibilityState!=='visible')return;
+ const now=Date.now();
+ let c=(items.up||[]).filter(v=>v.st&&!hidden.has(v.ci)&&!upn.has(v.id)&&new Date(v.st)-now<=3e5&&new Date(v.st)-now>-6e4);
+ if(fav.size)c=c.filter(v=>fav.has(v.ci));
+ c=c.slice(0,3);
+ if(!c.length)return;
+ c.forEach(v=>upn.add(v.id));
+ try{localStorage.setItem('mv_upn',JSON.stringify([...upn].slice(-200)))}catch{}
+ notifyLive(c,'soon');
+}
+setInterval(soonCheck,30000);
 /* 「ライブのみ」自動更新: ライブ配信の実績があるチャンネル（と登録14日以内のチャンネル）だけを調べて、ライブ中・配信予定を更新する */
 let lastScan=0;
 const hasLC=()=>{try{return JSON.parse(localStorage.getItem('mv_livech')||'[]').length>0}catch{return false}};
@@ -840,14 +1002,15 @@ async function liveScan(){
   }));
   const arr=[...ids],res=[];
   for(let i=0;i<arr.length;i+=50){
-   const d=await api('videos',{part:'snippet',id:arr.slice(i,i+50).join(','),fields:LITE});
+   const d=await api('videos',{part:'snippet,liveStreamingDetails',id:arr.slice(i,i+50).join(','),fields:LITE});
    d.items.forEach(v=>res.push(toItem(v)));
   }
   const prev=new Set(items.live.map(v=>v.id));
   items.live=res.filter(v=>v.live==='live');
   items.watch=res.filter(v=>v.live!=='none').map(v=>v.id);
+  items.up=res.filter(v=>v.live==='upcoming');
   const nw=items.live.filter(v=>!prev.has(v.id));
-  if(nw.length)notifyLive(nw);
+  if(nw.length)onNewLive(nw);
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
  }catch(e){if(e.status===401)expired()}
@@ -860,13 +1023,14 @@ async function liveCheck(){
  try{
   const prev=new Set(items.live.map(v=>v.id)),res=[];
   for(let i=0;i<items.watch.length;i+=50){
-   const d=await api('videos',{part:'snippet',id:items.watch.slice(i,i+50).join(','),fields:LITE});
+   const d=await api('videos',{part:'snippet,liveStreamingDetails',id:items.watch.slice(i,i+50).join(','),fields:LITE});
    d.items.forEach(v=>res.push(toItem(v)));
   }
   items.live=res.filter(v=>v.live==='live');
   items.watch=res.filter(v=>v.live!=='none').map(v=>v.id);
+  items.up=res.filter(v=>v.live==='upcoming');
   const nw=items.live.filter(v=>!prev.has(v.id));
-  if(nw.length)notifyLive(nw);
+  if(nw.length)onNewLive(nw);
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
  }catch(e){if(e.status===401)expired()}
@@ -875,7 +1039,7 @@ async function liveCheck(){
 setInterval(()=>{
  if(cfg.auto===false||document.visibilityState!=='visible'||busy)return;
  if(document.body.dataset.auth!=='1'||!hasValid())return;
- if(Date.now()-lastLive>=120000)liveCheck();
+ if(Date.now()-lastLive>=120000&&qGet().used<qLim())liveCheck();
 },30000);
 
 /* ---------- 診断（取得状況の確認） ---------- */
@@ -1119,10 +1283,12 @@ async function refresh(quiet){
   const prevLive=new Set(items.live.map(v=>v.id));
   items.live=all.filter(v=>v.live==='live');
   items.watch=all.filter(v=>v.live!=='none').map(v=>v.id);
+  items.up=all.filter(v=>v.live==='upcoming');
   const nl=all.filter(v=>v.live==='none'&&newIds.has(v.id)).sort((a,b)=>a.at<b.at?1:-1);
   items.new=nl.slice(0,150).concat(nl.slice(150).filter(v=>v.nw));
-  lastLive=Date.now();lastScan=Date.now();diag.live=items.live.length;diag.watch=items.watch.length;
-  if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)notifyLive(nw)}
+  lastLive=Date.now();lastScan=Date.now();diag.live=items.live.length;
+  if(winCheck){winCheck=false;verifyWin()}diag.watch=items.watch.length;
+  if(quiet){const nw=items.live.filter(v=>!prevLive.has(v.id));if(nw.length)onNewLive(nw)}
   if(!quiet)tab=items.live.length?'live':'new';
   render();
   try{localStorage.setItem('mv_items',JSON.stringify(items))}catch{}
@@ -1136,9 +1302,10 @@ $('#rf').onclick=()=>refresh();
 /* 自動更新: 画面が見えていてログイン中のときだけ、設定した間隔で一覧を静かに更新 */
 function tick(){
  if(cfg.auto===false||document.visibilityState!=='visible'||busy)return;
- if(document.body.dataset.auth!=='1'||!hasValid())return;
- const iv=(cfg.min||30)*60000;
- if(cfg.mode==='live'&&hasLC()){if(Date.now()-lastScan>=iv)liveScan()}
+ if(document.body.dataset.auth!=='1'||!hasValid()||qGet().used>=qLim())return;
+ const iv=(cfg.min||30)*60000,lv=cfg.mode==='live'||qSaver;
+ if(lv&&hasLC()){if(Date.now()-lastScan>=iv)liveScan()}
+ else if(qSaver){}   // 残量が少ない間は、全体更新をしない
  else if(Date.now()-lastRef>=iv)refresh(true);
 }
 setInterval(tick,30000);
@@ -1153,15 +1320,40 @@ function amHint(){
  let n=0,l=0;try{n=JSON.parse(localStorage.getItem('mv_subs')||'[]').length;l=JSON.parse(localStorage.getItem('mv_livech')||'[]').length}catch{}
  return '目安（1回あたり）: すべて 約'+Math.round(n*1.3+10)+'単位 ／ ライブのみ 約'+Math.round(l*1.3+3)+'単位（ライブ配信の実績があるチャンネル '+l+'ch）\n※「ライブのみ」でも、ライブ中・配信予定の確認は約2分ごとに少ない消費で続きます。新着動画の一覧は自動では更新されないので、↻で更新してください。';
 }
+function renderHidden(){
+ const e=[...hidden.entries()];
+ $('#hl').innerHTML=e.length?e.map(([ci,n])=>`<div class="xr"><span>${esc(n)}</span><button data-ci="${esc(ci)}">戻す</button></div>`).join(''):'<p>ありません（一覧のカードを長押しすると非表示にできます）</p>';
+}
+$('#hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;hidden.delete(b.dataset.ci);saveHidden();renderHidden();render()};
+/* バックアップ（ログイン用のトークンは含めない） */
+const BK=['mv_cfg','mv_extra','mv_fav','mv_hide','mv_lay','mv_nosh','mv_chat','mv_lsort','mv_favonly'];
+$('#bke').onclick=()=>{
+ const o={app:'youtube-multiview',ver:VER,at:new Date().toISOString(),data:{}};
+ BK.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)o.data[k]=v});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));
+ a.download='multiview-backup-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.append(a);a.click();a.remove();
+ toast('バックアップを書き出しました');
+};
+$('#bki').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  const o=JSON.parse(await f.text());
+  if(o.app!=='youtube-multiview'||!o.data)throw new Error('このアプリのバックアップではありません');
+  BK.forEach(k=>{if(typeof o.data[k]==='string')localStorage.setItem(k,o.data[k])});
+  toast('読み込みました。再起動します…');setTimeout(()=>location.reload(),900);
+ }catch(err){toast('読み込みに失敗: '+err.message)}
+};
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#nsnd').checked=cfg.nsnd!==false;$('#nvol').value=cfg.nvol||'m';$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#rst').checked=cfg.restore!==false;$('#afv').checked=cfg.autoFav!==false;$('#qau').checked=cfg.qauto!==false;renderHidden();$('#nsnd').checked=cfg.nsnd!==false;$('#nvol').value=cfg.nvol||'m';$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,nsnd:$('#nsnd').checked,nvol:$('#nvol').value,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,restore:$('#rst').checked,autoFav:$('#afv').checked,qauto:$('#qau').checked,nsnd:$('#nsnd').checked,nvol:$('#nvol').value,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
  $('#st').close();qShow();toast(cfg.csec&&!localStorage.getItem(K_RT)?'保存しました。ログアウト→ログインで自動ログインが有効になります':'設定を保存しました');
 };
@@ -1180,6 +1372,7 @@ function showCache(){
  try{const c=JSON.parse(localStorage.getItem('mv_items')||'null');if(c&&c.live&&c.new){items=c;tab=items.live.length?'live':'new';render()}}catch{}
 }
 async function boot(){
+ restoreWin();   // 前回の窓を復元（認証を待たずに開始）
  if(await handleRedirect()){showCache();setAuth(1);refresh();return}   // ログイン画面から戻った直後
  if(readTok()){showCache();setAuth(1);watch();refresh();return}   // 有効なトークンが残っている
  if(hasRT()){                                                       // 期限切れ→自動で再取得
