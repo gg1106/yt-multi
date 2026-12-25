@@ -308,6 +308,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  </details>
  <details class="sec"><summary>自動更新</summary>
  <label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="au"> 一覧を自動更新する</label>
+<label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="sbx"> アプリ側の送信欄を表示（チャットにログインできないとき用）</label>
  <label for="amode">自動更新の範囲</label>
  <select id="amode"><option value="full">一覧すべて（標準）</option><option value="live">ライブ配信のみ（API節約）</option></select>
  <p id="amh" style="white-space:pre-wrap"></p>
@@ -388,7 +389,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.33';
+const MAXCH=1000,VER='Ver1.34';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -721,7 +722,7 @@ function renderChat(){
  const id=chatSlot===null?null:slots[chatSlot].vid;
  $('#cmsg').style.display=id?'none':'flex';
  f.style.display=id?'block':'none';
- $('#csend').style.display=id?'flex':'none';
+ $('#csend').style.display=id&&cfg.sbox?'flex':'none';
  if(id)$('#cin').placeholder='枠'+(posOf(chatSlot)+1)+' のチャットに送信';
  if(id!==chatId){chatId=id;setChatSrc(id?chatUrl(id):'')}
 }
@@ -1509,16 +1510,16 @@ $('#bki').onchange=async e=>{
  }catch(err){toast('読み込みに失敗: '+err.message)}
 };
 function openSettings(){
- $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#rst').checked=cfg.restore!==false;$('#afv').checked=cfg.autoFav!==false;$('#qau').checked=cfg.qauto!==false;renderHidden();$('#nsnd').checked=cfg.nsnd!==false;$('#nvol').value=cfg.nvol||'m';$('#nkind').value=cfg.nkind||'pon';$('#ntime').value=cfg.ntime||5;$('#nlay').value=cfg.nlay||'v';$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#verh').textContent=VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
+ $('#cid').value=cfg.cid||'';$('#csec').value=cfg.csec||'';$('#ruri').textContent=redirectUri();$('#key').value=cfg.key||'';$('#au').checked=cfg.auto!==false;$('#sbx').checked=!!cfg.sbox;$('#nsl').checked=cfg.nsl!==false;$('#ql').value=qLim();$('#nnf').checked=cfg.notif!==false;$('#rst').checked=cfg.restore!==false;$('#afv').checked=cfg.autoFav!==false;$('#qau').checked=cfg.qauto!==false;renderHidden();$('#nsnd').checked=cfg.nsnd!==false;$('#nvol').value=cfg.nvol||'m';$('#nkind').value=cfg.nkind||'pon';$('#ntime').value=cfg.ntime||5;$('#nlay').value=cfg.nlay||'v';$('#amode').value=cfg.mode==='live'?'live':'full';$('#amh').textContent=amHint();$('#qtx').textContent=qText()+'\n\nログイン方式: '+(hasRT()?'長期ログイン（自動で更新）':cfg.csec?'長期ログイン（未ログイン）':'通常（約1時間ごとに再ログイン）');$('#ver').textContent='バージョン '+VER;$('#verh').textContent=VER;$('#am').value=String(cfg.min||30);$('#org').textContent=location.origin;
  openDlg('#st');
 }
 $('#sb').onclick=openSettings;
 $('#cx').onclick=()=>$('#st').close();
 $('#yl').onclick=()=>{window.location.href='https://accounts.google.com/ServiceLogin?service=youtube'};
 $('#sv').onclick=()=>{
- cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,restore:$('#rst').checked,autoFav:$('#afv').checked,qauto:$('#qau').checked,nsnd:$('#nsnd').checked,nvol:$('#nvol').value,nkind:$('#nkind').value,ntime:Math.min(60,Math.max(1,parseFloat($('#ntime').value)||5)),nlay:$('#nlay').value,min:+$('#am').value||30};
+ cfg={cid:$('#cid').value.trim(),csec:$('#csec').value.trim(),key:$('#key').value.trim(),auto:$('#au').checked,sbox:$('#sbx').checked,nsl:$('#nsl').checked,qlim:+$('#ql').value||10000,mode:$('#amode').value,notif:$('#nnf').checked,restore:$('#rst').checked,autoFav:$('#afv').checked,qauto:$('#qau').checked,nsnd:$('#nsnd').checked,nvol:$('#nvol').value,nkind:$('#nkind').value,ntime:Math.min(60,Math.max(1,parseFloat($('#ntime').value)||5)),nlay:$('#nlay').value,min:+$('#am').value||30};
  localStorage.setItem('mv_cfg',JSON.stringify(cfg));tc=null;
- $('#st').close();qShow();toast(cfg.csec&&!localStorage.getItem(K_RT)?'保存しました。ログアウト→ログインで自動ログインが有効になります':'設定を保存しました');
+ $('#st').close();qShow();renderChat();toast(cfg.csec&&!localStorage.getItem(K_RT)?'保存しました。ログアウト→ログインで自動ログインが有効になります':'設定を保存しました');
 };
 $('#lo').onclick=()=>{
  if(token&&window.google?.accounts)google.accounts.oauth2.revoke(token);
