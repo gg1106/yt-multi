@@ -107,7 +107,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 /* 全画面 */
 body.full{--bar:0px}
 body.full #bar{display:none}
-#fsx{display:none;position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:35;padding:3px 14px;border-radius:10px 10px 0 0;background:rgba(0,0,0,.6);font-size:11px;opacity:.5}
+#fsx{display:none;position:fixed;left:76px;top:calc(env(safe-area-inset-top,0px) + 3px);z-index:35;height:24px;padding:0 12px;border:0;border-radius:12px;background:#fff;color:#111;font-size:12px;font-weight:600;white-space:nowrap}
 body.full #fsx{display:block}
 
 /* ドロワー */
@@ -388,7 +388,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.32';
+const MAXCH=1000,VER='Ver1.33';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
