@@ -104,6 +104,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
 #bar svg{width:26px;height:19px;fill:none;stroke:currentColor;stroke-width:1.3}
 #bar #lb{color:var(--tx);background:#1c1e22}
 
+/* 全画面 */
+body.full{--bar:0px}
+body.full #bar{display:none}
+#fsx{display:none;position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:35;padding:3px 14px;border-radius:10px 10px 0 0;background:rgba(0,0,0,.6);font-size:11px;opacity:.5}
+body.full #fsx{display:block}
+
 /* ドロワー */
 #dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
 #dr.open{transform:none;pointer-events:auto}
@@ -267,6 +273,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
  <button id="cb" class="tb" title="チャット ON/OFF"><span>💬</span><small>チャットOFF</small></button>
  <button id="ab" class="tb" title="全窓の音声を一括ON/OFF"><span>🔊</span><small>全音ON</small></button>
  <button id="lb" class="tb"><span>▤</span><small>一覧</small></button>
+ <button id="fsb" class="tb" title="全画面"><span>⛶</span><small>全画面</small></button>
  <button id="sb" class="tb" title="設定・API使用量"><span>⚙</span><small id="qt">残--</small></button>
 </nav>
 
@@ -360,6 +367,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </dialog>
 <div id="nf" aria-live="polite"></div>
 <div id="gh"></div>
+<button id="fsx" title="全画面を終了">⛶ 戻す</button>
 <div id="ts" role="status"></div>
 
 <script>
@@ -372,7 +380,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.30';
+const MAXCH=1000,VER='Ver1.31';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -463,18 +471,20 @@ function applyAudio(){
   if(s.muted)p.mute();else{p.unMute();p.setVolume(100)}
  });
 }
-async function setVideo(i,id,ch,wl,mut){
+async function setVideo(i,id,ch,wl,mut,start){
  const s=slots[i];
- s.vid=id;s.ch=ch||'';s.wl=!!wl;s.el.classList.add('has');   // 先に枠を確保（連続して呼ばれても同じ枠を取り合わない）
+ s.vid=id;s.ch=ch||'';s.wl=!!wl;s.parked=false;s.t=start||0;s.el.classList.add('has');   // 先に枠を確保（連続して呼ばれても同じ枠を取り合わない）
  if(chatSlot===null||chatSlot===i||!slots[chatSlot].vid)chatSlot=i;
  await ytP;
  if(s.vid!==id)return;   // 待っている間に閉じられた・差し替えられた
  try{s.p?.destroy()}catch{}
  s.p=null;s.muted=!!mut;
- const pl=s.el.querySelector('.pl');pl.innerHTML='<div></div>';
+ const pl=s.el.querySelector('.pl');
+ if(posOf(i)>=LAY[layout].n){s.parked=true;pl.innerHTML='';return}   // 表示していない枠は読み込まずに保持
+ pl.innerHTML='<div></div>';
  s.p=new YT.Player(pl.firstChild,{
   videoId:id,
-  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,mute:mut?1:0},
+  playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,mute:mut?1:0,...(start&&{start})},
   events:{
    onReady:e=>{applyAudio();e.target.playVideo()},
    onAutoplayBlocked:()=>{s.muted=true;applyAudio();try{s.p.playVideo()}catch{}paint();toast('自動再生の制限でミュート開始しました。🔇をタップで音声ON')},
@@ -486,7 +496,7 @@ async function setVideo(i,id,ch,wl,mut){
 function closeSlot(i){
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;s.vid=null;s.muted=false;s.ch='';s.wl=false;
+ s.p=null;s.vid=null;s.muted=false;s.ch='';s.wl=false;s.parked=false;s.t=0;
  if(chatSlot===i)chatSlot=null;
  s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
  if(zoom===i)zoom=null;
@@ -513,7 +523,7 @@ function pick(id){
 /* ---------- レイアウト ---------- */
 function setLayout(l){
  layout=l;const n=LAY[l].n;
- ord.forEach((si,p)=>{if(p>=n&&slots[si].vid)closeSlot(si)});
+ if(ord.some((si,p)=>p>=n&&slots[si].vid))toast('隠れた枠の動画は保持しています');
  if(sel!==null&&posOf(sel)>=n)sel=null;
  if(zoom!==null&&posOf(zoom)>=n)zoom=null;
  localStorage.setItem('mv_lay',l);
@@ -528,7 +538,22 @@ for(const k in LAY){
 const NAMES={l1:'1画面',l2:'縦2分割',l3:'縦3分割',l4:'2×2',lm:'メイン大＋サブ小'};
 document.querySelectorAll('#lays button').forEach(b=>b.title=NAMES[b.dataset.l]);
 
+/* 隠れた枠は再生を止めて保持し、表示に戻ったら読み込み直す（ライブ以外は続きから） */
+function syncParked(){
+ slots.forEach((s,i)=>{
+  const off=posOf(i)>=LAY[layout].n;
+  if(off&&s.p){
+   let t=s.t;try{t=Math.floor(s.p.getCurrentTime())||s.t}catch{}
+   s.t=s.wl?0:t;
+   try{s.p.destroy()}catch{}
+   s.p=null;s.parked=true;s.el.querySelector('.pl').innerHTML='';
+  }else if(!off&&s.parked&&s.vid){
+   setVideo(i,s.vid,s.ch,s.wl,s.muted,s.t);
+  }
+ });
+}
 function paint(){
+ syncParked();
  $('#stage').className=layout;
  const n=LAY[layout].n;
  slots.forEach((s,i)=>{
@@ -547,6 +572,28 @@ function paint(){
  renderChat();
  saveWin();updAudioBtn();
 }
+/* ---------- 戻るボタン: 一覧→拡大→全画面の順に閉じる ---------- */
+const layers=()=>[$('#dr').classList.contains('open'),zoom!==null,document.body.classList.contains('full')].filter(Boolean).length;
+/* 操作の直後に、開いている数だけ履歴を積む（操作なしで積んだ履歴はブラウザが飛ばすため） */
+document.addEventListener('click',()=>{
+ for(let d=(history.state?.mv||0)+1;d<=layers();d++)history.pushState({mv:d},'');
+});
+addEventListener('popstate',()=>{
+ if($('#dr').classList.contains('open'))openDr(false);
+ else if(zoom!==null){zoom=null;paint()}
+ else if(document.body.classList.contains('full'))setFull(false);
+ else history.back();   // 閉じるものがなければ、そのまま戻る
+});
+/* ---------- 全画面 ---------- */
+function setFull(b){
+ document.body.classList.toggle('full',b);
+ if(b){openDr(false);document.documentElement.requestFullscreen?.({navigationUI:'hide'})?.catch(()=>{})}
+ else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+$('#fsb').onclick=()=>setFull(true);
+$('#fsx').onclick=()=>setFull(false);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('full')});
+
 /* ---------- 窓の保存と復元 ---------- */
 function saveWin(){
  if(!winReady)return;
@@ -596,12 +643,17 @@ function markOn(){
 
 /* ---------- ライブチャット ---------- */
 const chatUrl=id=>`https://www.youtube.com/live_chat?v=${encodeURIComponent(id)}&embed_domain=${encodeURIComponent(location.hostname)}&dark_theme=1`;
+function setChatSrc(u){
+ const o=$('#cfrm'),n=o.cloneNode(false);
+ if(u)n.src=u;else n.removeAttribute('src');
+ o.replaceWith(n);
+}
 function renderChat(){
  document.body.classList.toggle('chat',chatOn);
  $('#cb').classList.toggle('on',chatOn);
  $('#cb small').textContent=chatOn?'チャットON':'チャットOFF';
  const f=$('#cfrm');
- if(!chatOn){if(chatId!==null){f.removeAttribute('src');chatId=null}return}
+ if(!chatOn){if(chatId!==null){setChatSrc('');chatId=null}return}
  const vis=ord.slice(0,LAY[layout].n).filter(j=>slots[j].vid);
  if(!vis.includes(chatSlot))chatSlot=vis.length?vis[0]:null;
  $('#ctabs').innerHTML=vis.map(j=>`<button data-i="${j}" class="${j===chatSlot?'on':''}"><span class="tn">枠${posOf(j)+1}</span>${slots[j].ch?`<span class="tc">${esc(slots[j].ch)}</span>`:''}</button>`).join('');
@@ -610,7 +662,7 @@ function renderChat(){
  f.style.display=id?'block':'none';
  $('#csend').style.display=id?'flex':'none';
  if(id)$('#cin').placeholder='枠'+(posOf(chatSlot)+1)+' のチャットに送信';
- if(id!==chatId){chatId=id;if(id)f.src=chatUrl(id);else f.removeAttribute('src')}
+ if(id!==chatId){chatId=id;setChatSrc(id?chatUrl(id):'')}
 }
 function setChat(b){chatOn=b;localStorage.setItem('mv_chat',b?'1':'0');paint()}
 $('#cb').onclick=()=>setChat(!chatOn);
@@ -638,7 +690,7 @@ async function sendChat(){
 }
 $('#cgo').onclick=sendChat;
 $('#cin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sendChat()}});
-$('#crl').onclick=()=>{if(chatId)$('#cfrm').src=chatUrl(chatId)};
+$('#crl').onclick=()=>{if(chatId)setChatSrc(chatUrl(chatId))};
 $('#ctabs').onclick=e=>{const b=e.target.closest('button');if(b){chatSlot=+b.dataset.i;paint()}};
 
 /* ---------- ドロワー ---------- */
