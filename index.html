@@ -194,9 +194,15 @@ dialog h2:focus{outline:none}
 @media (prefers-reduced-motion:reduce){.nc{animation:none}}
 
 /* チャットパネル */
-#chat{position:fixed;left:0;right:0;bottom:var(--bar);height:36%;background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
+#chat{position:fixed;left:0;right:0;bottom:var(--bar);height:var(--cb);background:var(--sf);border-top:1px solid var(--ln);z-index:15;display:none;flex-direction:column}
 body.chat #chat{display:flex}
-@media (orientation:landscape){#chat{left:auto;top:env(safe-area-inset-top,0);height:auto;width:max(240px,34vw);border-top:0;border-left:1px solid var(--ln)}}
+@media (orientation:landscape){#chat{left:auto;top:env(safe-area-inset-top,0);height:auto;width:var(--cr);border-top:0;border-left:1px solid var(--ln)}}
+/* 境目のつまみ（ドラッグで大きさを変える） */
+#cgrip{position:absolute;left:0;right:0;top:-9px;height:18px;z-index:3;touch-action:none;cursor:ns-resize;display:flex;align-items:center;justify-content:center}
+#cgrip::after{content:'';width:48px;height:5px;border-radius:3px;background:#8b9099;opacity:.7}
+@media (orientation:landscape){#cgrip{left:-9px;right:auto;top:0;bottom:0;width:18px;height:auto;cursor:ew-resize}#cgrip::after{width:5px;height:48px}}
+body.rsz iframe{pointer-events:none}
+#chd>#cauto{width:auto;padding:0 6px;font-size:11px;display:none;color:var(--ac)}
 #chd{display:flex;align-items:center;height:38px;flex:none;border-bottom:1px solid var(--ln)}
 #ctabs{flex:1;min-width:0;display:flex;gap:4px;overflow:hidden;padding:0 6px}
 #ctabs button{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 6px;border-radius:16px;background:#1a1c20;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden}
@@ -255,8 +261,10 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </section>
 
 <section id="chat" aria-label="ライブチャット">
+ <div id="cgrip" title="ドラッグで大きさを変更"></div>
  <div id="chd">
   <div id="ctabs"></div>
+  <button id="cauto" title="大きさを自動に戻す">自動に戻す</button>
   <button id="crl" title="チャットを再読み込み">↻</button>
   <button id="coff" title="チャットを閉じる">✕</button>
  </div>
@@ -380,7 +388,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.31';
+const MAXCH=1000,VER='Ver1.32';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -643,6 +651,58 @@ function markOn(){
 
 /* ---------- ライブチャット ---------- */
 const chatUrl=id=>`https://www.youtube.com/live_chat?v=${encodeURIComponent(id)}&embed_domain=${encodeURIComponent(location.hostname)}&dark_theme=1`;
+/* チャット欄の大きさ: 手動指定があればその割合、なければ映像の余白を回す */
+const isLand=()=>matchMedia('(orientation:landscape)').matches;
+const czKey=()=>isLand()?'mv_csz_l':'mv_csz_p';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* 映像が余白なく収まるステージの幅（横画面）／高さ（縦画面） */
+function stageNeed(l,W,AH){
+ const R=9/16,B=30;
+ if(isLand()){
+  const w=h=>Math.max(0,h-B)/R;
+  if(l==='l1')return w(AH);
+  if(l==='l2')return 2*w(AH)+2;
+  if(l==='l3')return 3*w(AH)+4;
+  if(l==='l4')return 2*w((AH-2)/2)+2;
+  return .75*w(AH-31.25);   // lm: チャット表示中は下に小窓3つ
+ }
+ const h=x=>x*R+B;
+ if(l==='l1')return h(W);
+ if(l==='l2')return 2*h(W)+2;
+ if(l==='l3')return 3*h(W)+4;
+ if(l==='l4')return 2*h((W-2)/2)+2;
+ return 1.5*h(W)+2;
+}
+function sizeChat(){
+ const st=document.body.style;
+ st.removeProperty('--cr');st.removeProperty('--cb');
+ if(!chatOn)return;
+ const land=isLand(),W=innerWidth,AH=innerHeight-$('#bar').offsetHeight-$('#stage').offsetTop,full=land?W:AH;
+ const man=parseFloat(localStorage.getItem(czKey()));
+ let v;
+ if(man>0)v=clamp(man*full,land?200:150,full*.7);
+ else{
+  const free=full-stageNeed(zoom!==null?'l1':layout,W,AH);
+  v=land?clamp(free,clamp(W*.25,240,320),W*.45):clamp(free,220,AH*.7);
+ }
+ st.setProperty(land?'--cr':'--cb',Math.round(v)+'px');
+ st.setProperty(land?'--cb':'--cr','0px');
+ $('#cauto').style.display=man>0?'block':'none';
+}
+addEventListener('resize',sizeChat);
+{const g=$('#cgrip');let on=false,moved=false;
+ g.addEventListener('pointerdown',e=>{on=true;moved=false;g.setPointerCapture(e.pointerId);document.body.classList.add('rsz')});
+ g.addEventListener('pointermove',e=>{
+  if(!on)return;
+  const land=isLand(),bar=$('#bar').offsetHeight;
+  const full=land?innerWidth:innerHeight-bar-$('#stage').offsetTop;
+  const v=land?innerWidth-e.clientX:innerHeight-bar-e.clientY;
+  localStorage.setItem(czKey(),String(clamp(v/full,0.01,.7)));moved=true;sizeChat();
+ });
+ const end=()=>{on=false;document.body.classList.remove('rsz')};
+ g.addEventListener('pointerup',end);g.addEventListener('pointercancel',end);
+}
+$('#cauto').onclick=()=>{localStorage.removeItem(czKey());sizeChat()};
 function setChatSrc(u){
  const o=$('#cfrm'),n=o.cloneNode(false);
  if(u)n.src=u;else n.removeAttribute('src');
@@ -650,6 +710,7 @@ function setChatSrc(u){
 }
 function renderChat(){
  document.body.classList.toggle('chat',chatOn);
+ sizeChat();
  $('#cb').classList.toggle('on',chatOn);
  $('#cb small').textContent=chatOn?'チャットON':'チャットOFF';
  const f=$('#cfrm');
@@ -1428,7 +1489,7 @@ function renderHidden(){
 }
 $('#hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;hidden.delete(b.dataset.ci);saveHidden();renderHidden();render()};
 /* バックアップ（ログイン用のトークンは含めない） */
-const BK=['mv_cfg','mv_extra','mv_fav','mv_hide','mv_lay','mv_nosh','mv_chat','mv_lsort','mv_favonly'];
+const BK=['mv_cfg','mv_extra','mv_fav','mv_hide','mv_lay','mv_nosh','mv_chat','mv_lsort','mv_favonly','mv_csz_l','mv_csz_p'];
 $('#bke').onclick=()=>{
  const o={app:'youtube-multiview',ver:VER,at:new Date().toISOString(),data:{}};
  BK.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)o.data[k]=v});
