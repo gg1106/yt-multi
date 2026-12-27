@@ -110,6 +110,18 @@ body.full #bar{display:none}
 #fsx{display:none;position:fixed;left:76px;top:calc(env(safe-area-inset-top,0px) + 3px);z-index:35;height:24px;padding:0 12px;border:0;border-radius:12px;background:#fff;color:#111;font-size:12px;font-weight:600;white-space:nowrap}
 body.full #fsx{display:block}
 
+/* 配信概要 */
+#inf{width:min(640px,92vw);max-height:80vh;padding:0;border:0;border-radius:14px;background:var(--sf);color:inherit;overflow:hidden}
+#inf[open]{display:flex;flex-direction:column}
+#inf::backdrop{background:rgba(0,0,0,.55)}
+#infh{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
+#infx{padding:6px 12px;font-size:16px}
+#infb{overflow-y:auto;padding:0 14px 16px;font-size:13px;line-height:1.65;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#infb h3{font-size:15px;margin:0 0 4px}
+#infb .im{color:var(--mu);margin-bottom:10px}
+#infb .id{white-space:pre-wrap}
+#infb a{color:var(--ac)}
+
 /* ドロワー */
 #dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
 #dr.open{transform:none;pointer-events:auto}
@@ -376,6 +388,10 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </dialog>
 <div id="nf" aria-live="polite"></div>
 <div id="gh"></div>
+<dialog id="inf">
+ <div id="infh"><b>配信概要</b><button type="button" id="infx">✕</button></div>
+ <div id="infb"></div>
+</dialog>
 <button id="fsx" title="全画面を終了">⛶ 戻す</button>
 <div id="ts" role="status"></div>
 
@@ -389,7 +405,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.36';
+const MAXCH=1000,VER='Ver1.37';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -414,6 +430,7 @@ for(let i=0;i<4;i++){
  <div class="bar" title="ドラッグして枠を入れ替え">
   <span class="sn"></span>
   <div class="bt">
+   <button data-a="i" title="配信概要">ⓘ</button>
    <button data-a="f" title="タップ: 音声ON/OFF ／ 長押し: この枠だけ音を出す">🔊</button>
    <button data-a="s" title="この枠の動画を入れ替え">⇄</button>
    <button data-a="z" title="拡大">⤢</button>
@@ -423,7 +440,7 @@ for(let i=0;i<4;i++){
  el.querySelector('.em').onclick=()=>{sel=i;paint();openDr(true)};
  const bar=el.querySelector('.bar');
  let lpf=null,lpSolo=false;
- bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='f'&&lpSolo){lpSolo=false;return}if(a)act(i,a)};
+ bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='f'&&lpSolo){lpSolo=false;return}if(a==='i')showInfo(i);else if(a)act(i,a)};
  bar.addEventListener('pointerdown',e=>{if(!e.target.closest('[data-a=f]'))return;lpSolo=false;clearTimeout(lpf);lpf=setTimeout(()=>{lpSolo=true;solo(i)},500)});
  ['pointerup','pointercancel','pointerleave'].forEach(ev=>bar.addEventListener(ev,()=>clearTimeout(lpf)));
  bindDrag(bar,i);
@@ -985,6 +1002,34 @@ function qText(){
  return '今日のAPI使用量（推定）: '+q.used+' / '+lim+' 単位'+(q.full?'（上限に到達）':'')+'\n残り: '+Math.max(0,lim-q.used)+' 単位\n'+(rows||'  まだ使っていません')+'\nリセット: 太平洋時間の0時（日本時間の16〜17時ごろ）\n※この端末で使った分だけの推定です';
 }
 setInterval(qShow,60000);
+/* 配信概要（videos.list 1単位。一度読んだ分は再取得しない） */
+const infoC=new Map();let infoFor=null;
+async function showInfo(i){
+ const id=slots[i].vid;if(!id)return;
+ infoFor=id;const b=$('#infb');b.textContent='読み込み中…';openDlg('#inf');
+ try{
+  let v=infoC.get(id);
+  if(!v){
+   v=(await api('videos',{part:'snippet,liveStreamingDetails',id})).items?.[0];
+   if(!v)throw new Error('動画の情報がありません');
+   infoC.set(id,v);
+  }
+  if(infoFor!==id)return;
+  const add=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;b.append(e);return e};
+  const d=v.liveStreamingDetails||{},at=(l,t)=>l+new Date(t).toLocaleString('ja-JP',{dateStyle:'medium',timeStyle:'short'});
+  b.textContent='';
+  add('h3','',v.snippet.title);
+  add('div','im',v.snippet.channelTitle+' ／ '+(d.actualStartTime?at('配信開始 ',d.actualStartTime):d.scheduledStartTime?at('配信予定 ',d.scheduledStartTime):at('公開 ',v.snippet.publishedAt)));
+  const box=add('div','id','');
+  (v.snippet.description||'（概要はありません）').split(/(https?:\/\/[^\s<>"'「」『』（）【】、。]+)/).forEach((t,n)=>{
+   if(n%2){const a=document.createElement('a');a.href=t;a.target='_blank';a.rel='noopener noreferrer';a.textContent=t;box.append(a)}
+   else box.append(t);
+  });
+  b.scrollTop=0;
+ }catch(e){if(infoFor===id)b.textContent='概要を取得できませんでした: '+e.message}
+}
+$('#infx').onclick=()=>$('#inf').close();
+$('#inf').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.close()};
 async function api(path,q,body){
  const u=new URL('https://www.googleapis.com/youtube/v3/'+path);
  for(const k in q)u.searchParams.set(k,q[k]);
