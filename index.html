@@ -131,6 +131,12 @@ body.full #fsx{display:block}
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 input,textarea,#infb{-webkit-user-select:text;user-select:text}
 
+/* 音量バー */
+.bt button[data-a=f]{touch-action:none}
+#vol{display:none;position:fixed;z-index:40;width:44px;flex-direction:column;align-items:center;gap:6px;padding:6px 0 10px;border-radius:14px;background:rgba(20,21,24,.95);color:#fff;font-size:11px;pointer-events:none}
+#volt{position:relative;flex:1;width:10px;border-radius:5px;background:#3a3d44;overflow:hidden}
+#volf{position:absolute;left:0;right:0;bottom:0;background:var(--ac)}
+
 /* ドロワー */
 #dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
 #dr.open{transform:none;pointer-events:auto}
@@ -397,6 +403,7 @@ dialog p{font-size:12px;color:var(--mu);margin-top:12px;word-break:break-all}
 </dialog>
 <div id="nf" aria-live="polite"></div>
 <div id="gh"></div>
+<div id="vol"><span id="voln"></span><div id="volt"><div id="volf"></div></div></div>
 <dialog id="rtm">
  <b>再生速度</b>
  <div><button type="button" data-r="1.25">1.25×</button><button type="button" data-r="1.5">1.5×</button><button type="button" data-r="1.75">1.75×</button><button type="button" data-r="2">2×</button></div>
@@ -418,7 +425,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.39';
+const MAXCH=1000,VER='Ver1.40';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -455,6 +462,7 @@ for(let i=0;i<4;i++){
  const bar=el.querySelector('.bar');
  let lpf=null,lpSolo=false;
  bar.onclick=e=>{const a=e.target.closest('button')?.dataset.a;if((a==='f'||a==='r')&&lpSolo){lpSolo=false;return}if(a==='r')toggleFast(i);else if(a==='i')showInfo(i);else if(a)act(i,a)};
+ bindVol(bar,i,()=>{clearTimeout(lpf);lpSolo=true});
  bar.addEventListener('pointerdown',e=>{const a=e.target.closest('[data-a=f],[data-a=r]')?.dataset.a;if(!a)return;lpSolo=false;clearTimeout(lpf);lpf=setTimeout(()=>{lpSolo=true;a==='f'?solo(i):openRate(i)},500)});
  ['pointerup','pointercancel','pointerleave'].forEach(ev=>bar.addEventListener(ev,()=>clearTimeout(lpf)));
  bindDrag(bar,i);
@@ -508,12 +516,12 @@ const ytP=new Promise(r=>{window.onYouTubeIframeAPIReady=r});
 function applyAudio(){
  slots.forEach(s=>{
   const p=s.p;if(!p||!p.mute)return;
-  if(s.muted)p.mute();else{p.unMute();p.setVolume(100)}
+  if(s.muted)p.mute();else{p.unMute();p.setVolume(s.vol??100)}
  });
 }
 async function setVideo(i,id,ch,wl,mut,start){
  const s=slots[i];
- s.vid=id;s.ch=ch||'';s.wl=!!wl;s.parked=false;s.t=start||0;if(start===undefined)s.fast=false;s.el.classList.add('has');   // 先に枠を確保（連続して呼ばれても同じ枠を取り合わない）
+ s.vid=id;s.ch=ch||'';s.wl=!!wl;s.parked=false;s.t=start||0;if(start===undefined){s.fast=false;s.vol=100}s.el.classList.add('has');   // 先に枠を確保（連続して呼ばれても同じ枠を取り合わない）
  if(chatSlot===null||chatSlot===i||!slots[chatSlot].vid)chatSlot=i;
  await ytP;
  if(s.vid!==id)return;   // 待っている間に閉じられた・差し替えられた
@@ -537,7 +545,7 @@ async function setVideo(i,id,ch,wl,mut,start){
 function closeSlot(i){
  const s=slots[i];
  try{s.p?.destroy()}catch{}
- s.p=null;s.vid=null;s.muted=false;s.ch='';s.wl=false;s.parked=false;s.t=0;s.fast=false;
+ s.p=null;s.vid=null;s.muted=false;s.ch='';s.wl=false;s.parked=false;s.t=0;s.fast=false;s.vol=100;
  if(chatSlot===i)chatSlot=null;
  s.el.querySelector('.pl').innerHTML='';s.el.classList.remove('has');
  if(zoom===i)zoom=null;
@@ -672,6 +680,36 @@ function toggleAll(){
  if(!vis.length)return;
  const anyOn=vis.some(j=>!slots[j].muted);
  vis.forEach(j=>{slots[j].muted=anyOn});applyAudio();paint();
+}
+/* 🔊を押したまま下へ: 音量バー（上端100%・下端0%、指を離すと確定） */
+function bindVol(bar,i,onStart){
+ let btn=null,y0=0,box=null;
+ bar.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('[data-a=f]');if(!b||!slots[i].vid)return;
+  btn=b;y0=e.clientY;box=null;b.setPointerCapture(e.pointerId);
+ });
+ const show=()=>{const v=slots[i].muted?0:slots[i].vol??100;$('#volf').style.height=v+'%';$('#voln').textContent=v+'%'};
+ bar.addEventListener('pointermove',e=>{
+  if(!btn)return;
+  if(!box){
+   if(e.clientY-y0<10)return;
+   onStart();
+   const q=btn.getBoundingClientRect(),el=$('#vol');
+   el.style.left=Math.max(4,Math.min(innerWidth-48,q.left+q.width/2-22))+'px';
+   el.style.top=q.bottom+6+'px';
+   el.style.height=Math.max(100,Math.min(220,innerHeight-q.bottom-12))+'px';
+   el.style.display='flex';document.body.classList.add('rsz');
+   box=$('#volt').getBoundingClientRect();show();
+  }
+  if(e.clientY<box.top-24)return;   // バーに届くまでは変えない
+  const s=slots[i],v=Math.round(Math.max(0,Math.min(1,(box.bottom-e.clientY)/box.height))*100);
+  s.vol=v;s.muted=v===0;applyAudio();show();
+ });
+ const end=()=>{
+  if(!btn)return;btn=null;
+  if(box){$('#vol').style.display='none';document.body.classList.remove('rsz');box=null;paint()}
+ };
+ bar.addEventListener('pointerup',end);bar.addEventListener('pointercancel',end);
 }
 function solo(i){
  slots.forEach((s,j)=>{if(s.vid)s.muted=(j!==i)});applyAudio();paint();
