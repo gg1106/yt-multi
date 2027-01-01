@@ -70,6 +70,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-off
  /* チャットON: 小窓3つは下の1行（16:9＋操作バー30pxがちょうど収まる高さ、最大でも画面の42%） */
  body.chat #stage.lm{grid-template:minmax(0,1fr) min(calc((100vw - var(--cr) - 4px)/3*.5625 + 30px),42%)/1fr 1fr 1fr}
  body.chat #stage.lm .slot[data-pos="0"]{grid-column:1/-1;grid-row:auto}
+ /* 大きい窓が縦型: 小窓を右の列に並べる */
+ body.chat #stage.lm.vm{grid-template:1fr 1fr 1fr/minmax(0,1fr) var(--side)}
+ body.chat #stage.lm.vm .slot[data-pos="0"]{grid-column:1;grid-row:1/-1}
 }
 .slot{position:relative;min-width:0;min-height:0;background:#0b0b0c;overflow:hidden}
 .slot.off{display:none}
@@ -425,7 +428,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.40';
+const MAXCH=1000,VER='Ver1.41';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -745,16 +748,38 @@ function stageNeed(l,W,AH){
  if(l==='l4')return 2*h((W-2)/2)+2;
  return 1.5*h(W)+2;
 }
+/* 縦型の判別（videos.list の player 部は縦横比どおりの寸法を返す。1本につき1単位） */
+const vmap=new Map(),vbusy=new Map();
+function checkVert(){
+ if(!hasValid())return;
+ slots.forEach(async s=>{
+  const id=s.vid;
+  if(!id||vmap.has(id)||Date.now()-(vbusy.get(id)||0)<60000)return;
+  vbusy.set(id,Date.now());
+  try{
+   const p=(await api('videos',{part:'player',maxHeight:720,id})).items?.[0]?.player;
+   if(!p?.embedWidth)return;
+   vmap.set(id,+p.embedHeight>+p.embedWidth);sizeChat();
+  }catch{}
+ });
+}
+setInterval(checkVert,10000);
 function sizeChat(){
+ $('#stage').classList.remove('vm');
  const st=document.body.style;
  st.removeProperty('--cr');st.removeProperty('--cb');
+ checkVert();
  if(!chatOn)return;
  const land=isLand(),W=innerWidth,AH=innerHeight-$('#bar').offsetHeight-$('#stage').offsetTop,full=land?W:AH;
  const man=parseFloat(localStorage.getItem(czKey()));
+ const mi=zoom!==null?zoom:slots.findIndex((x,j)=>posOf(j)===0);
+ const vert=land&&vmap.get(slots[mi]?.vid)===true&&(zoom!==null||layout==='l1'||layout==='lm');
+ const side=vert&&zoom===null&&layout==='lm'?Math.round(Math.min(((AH-4)/3-30)*16/9,W*.3)):0;
+ if(side){$('#stage').classList.add('vm');st.setProperty('--side',side+'px')}
  let v;
  if(man>0)v=clamp(man*full,land?200:150,full*.7);
  else{
-  const free=full-stageNeed(zoom!==null?'l1':layout,W,AH);
+  const free=full-(vert?Math.max(0,AH-30)*9/16+(side&&side+2):stageNeed(zoom!==null?'l1':layout,W,AH));
   v=land?clamp(free,clamp(W*.25,240,320),W*.45):clamp(free,220,AH*.7);
  }
  st.setProperty(land?'--cr':'--cb',Math.round(v)+'px');
