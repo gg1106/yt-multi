@@ -140,6 +140,12 @@ input,textarea,#infb{-webkit-user-select:text;user-select:text}
 #volt{position:relative;flex:1;width:10px;border-radius:5px;background:#3a3d44;overflow:hidden}
 #volf{position:absolute;left:0;right:0;bottom:0;background:var(--ac)}
 
+/* 縦画面で大きい窓が縦型: 小窓を右の列に並べる */
+@media (orientation:portrait){
+ #stage.lm.vm{grid-template:1fr 1fr 1fr/minmax(0,1fr) var(--side)}
+ #stage.lm.vm .slot[data-pos="0"]{grid-column:1;grid-row:1/-1}
+}
+
 /* ドロワー */
 #dr{position:fixed;left:0;right:0;bottom:var(--bar);height:58%;background:var(--sf);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;z-index:20;pointer-events:none}
 #dr.open{transform:none;pointer-events:auto}
@@ -428,7 +434,7 @@ const LAY={
  l4:{n:4,r:[[1,1,8.5,5.2],[10.5,1,8.5,5.2],[1,7.8,8.5,5.2],[10.5,7.8,8.5,5.2]]},
  lm:{n:4,r:[[1,1,18,7],[1,9.5,5.5,3.5],[7.2,9.5,5.5,3.5],[13.5,9.5,5.5,3.5]]}
 };
-const MAXCH=1000,VER='Ver1.41';
+const MAXCH=1000,VER='Ver1.42';
 let cfg=JSON.parse(localStorage.getItem('mv_cfg')||'{}');
 let layout=localStorage.getItem('mv_lay');if(!LAY[layout])layout='l2';
 let tc=null,tab='live',items={live:[],new:[]};
@@ -769,22 +775,37 @@ function sizeChat(){
  const st=document.body.style;
  st.removeProperty('--cr');st.removeProperty('--cb');
  checkVert();
- if(!chatOn)return;
+ if(!chatOn){sidePortrait();return}
  const land=isLand(),W=innerWidth,AH=innerHeight-$('#bar').offsetHeight-$('#stage').offsetTop,full=land?W:AH;
  const man=parseFloat(localStorage.getItem(czKey()));
  const mi=zoom!==null?zoom:slots.findIndex((x,j)=>posOf(j)===0);
- const vert=land&&vmap.get(slots[mi]?.vid)===true&&(zoom!==null||layout==='l1'||layout==='lm');
- const side=vert&&zoom===null&&layout==='lm'?Math.round(Math.min(((AH-4)/3-30)*16/9,W*.3)):0;
+ const vert=vmap.get(slots[mi]?.vid)===true&&(zoom!==null||layout==='l1'||layout==='lm');
+ const side=land&&vert&&zoom===null&&layout==='lm'?Math.round(Math.min(((AH-4)/3-30)*16/9,W*.3)):0;
  if(side){$('#stage').classList.add('vm');st.setProperty('--side',side+'px')}
  let v;
  if(man>0)v=clamp(man*full,land?200:150,full*.7);
  else{
   const free=full-(vert?Math.max(0,AH-30)*9/16+(side&&side+2):stageNeed(zoom!==null?'l1':layout,W,AH));
   v=land?clamp(free,clamp(W*.25,240,320),W*.45):clamp(free,220,AH*.7);
+  if(!land&&vert){
+   // 縦型: 1画面はチャットを約1/3に。メイン大は大小の映像が横にちょうど並ぶ高さを残す
+   const H=(W-2+30*.5625+(30+4/3)*16/9)/(.5625+16/27);
+   v=clamp(zoom===null&&layout==='lm'?AH-H:AH*.34,220,AH*.7);
+  }
  }
  st.setProperty(land?'--cr':'--cb',Math.round(v)+'px');
  st.setProperty(land?'--cb':'--cr','0px');
  $('#cauto').style.display=man>0?'block':'none';
+ sidePortrait();
+}
+/* 縦画面の右列の幅を、確定したステージの高さから決める */
+function sidePortrait(){
+ if(isLand()||zoom!==null||layout!=='lm')return;
+ const main=slots.find((x,j)=>posOf(j)===0);
+ if(vmap.get(main?.vid)!==true)return;
+ const st=$('#stage'),W=innerWidth,H=st.offsetHeight,sMax=((H-4)/3-30)*16/9;
+ const side=Math.round(clamp(W-2-(H-30)*9/16,Math.min(W*.33,sMax),sMax));
+ document.body.style.setProperty('--side',side+'px');st.classList.add('vm');
 }
 addEventListener('resize',sizeChat);
 {const g=$('#cgrip');let on=false,moved=false;
